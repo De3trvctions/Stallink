@@ -1,0 +1,28 @@
+# 运行配置仓库副本，通过 make nacos-publish 上传至 Nacos。
+server:
+  name: stallink
+  id: stallink-local
+  version: 2.0.0
+  http:
+    addr: ":8080"
+data:
+  database:
+    driver: postgres
+    source: "$STALLINK_DATABASE_SOURCE"
+auth:
+  platform_admin_login: platform
+  platform_admin_password: "$STALLINK_PLATFORM_ADMIN_PASSWORD"
+  secure_cookies: false
+redis:
+  addr: 127.0.0.1:6379
+  password: ""
+  db: 0
+  key: stallink:platform:auto_approve
+orders:
+  require_idempotency: true
+  settle_delay_days: 7
+logging:
+  level: info
+  format: console
+  outputs: ["stdout"]
+  environment: local

@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
+const apiOrigin = process.env.API_ORIGIN || "http://127.0.0.1:8080";
+
 const nextConfig: NextConfig = {
-  /* config options here */
   async headers() {
     return [
       {
@@ -14,13 +15,15 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  cacheComponents: true,
-  partialPrefetching: true,
-  // Next 16 blocks dev runtime resources from origins it does not trust.
-  // Without this, opening the app via 127.0.0.1 or the LAN address leaves the
-  // client un-hydrated: every useEffect-driven control (login link, theme
-  // toggle) silently never renders while the SSR shell still looks fine.
-  allowedDevOrigins: ["127.0.0.1", "localhost", "192.168.132.138"],
+  async rewrites() {
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${apiOrigin}/api/:path*`,
+      },
+    ];
+  },
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
   turbopack: {
     rules: {
       "*.css": {

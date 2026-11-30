@@ -81,7 +81,7 @@ func (a *API) SetPlatformAppearance(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid_json")
 		return
 	}
-	if body.Theme != "classic" && body.Theme != "exhibition" && body.Theme != "shop" {
+	if body.Theme != "classic" && body.Theme != "exhibition" && body.Theme != "shop" && body.Theme != "riso" {
 		writeErr(w, http.StatusBadRequest, "invalid_theme")
 		return
 	}

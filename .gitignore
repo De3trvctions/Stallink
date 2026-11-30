@@ -1,7 +1,11 @@
 /server/bin/
 /server/data/
 /server/logs/
+/archive/server-v2/logs/
 /web/node_modules/
 /web/.next/
 .env
 *.exe
+
+# 测试产物（截图、脚本、日志、PDF），体积大，不进 Git
+/docs/reports/stallink-test-*/

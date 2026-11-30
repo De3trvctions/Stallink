@@ -1,10 +1,13 @@
-.PHONY: test dev nacos-publish reset-local seed-local web compose
+.PHONY: test vet build dev nacos-publish compose web web-build
 
-test dev nacos-publish reset-local seed-local:
+test vet build dev nacos-publish:
 	$(MAKE) -C server $@
+
+compose:
+	docker compose up -d
 
 web:
 	cd web && npm run dev
 
-compose:
-	docker compose up -d
+web-build:
+	cd web && npm run build

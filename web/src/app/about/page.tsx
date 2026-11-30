@@ -1,170 +1,106 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import * as api from "@/lib/api";
 
-const shopSteps = [
-  { when: "展前", title: "整理这场要卖的作品", copy: "摊主按活动上架商品和套餐，设置价格，填好场馆与摊位号。" },
-  { when: "开展", title: "看好作品，再去摊位", copy: "顾客从目录或摊位链接查看价格和余量，按活动地点与摊位号找到创作者。" },
-  { when: "现场", title: "开单、收款和交付", copy: "工作人员在收银台记录订单，库存随交易更新，收摊后可查订单和销售日报。" },
-];
+const THEME_LABELS: Record<string, string> = {
+  classic: "纸墨经典风格",
+  exhibition: "展场海报风格",
+  shop: "现代店面风格",
+  riso: "孔版油印风格",
+};
 
-function ShopAbout() {
+export default function AboutPlatformPage() {
+  const [catalogCount, setCatalogCount] = useState<number | null>(null);
+  const [theme, setTheme] = useState<string>("classic");
+
+  useEffect(() => {
+    let active = true;
+    void Promise.allSettled([api.fetchPublicCatalog(), api.fetchPlatformAppearance()]).then(([catRes, appRes]) => {
+      if (!active) return;
+      if (catRes.status === "fulfilled") setCatalogCount(catRes.value.total);
+      if (appRes.status === "fulfilled" && appRes.value.theme) setTheme(appRes.value.theme);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
-    <div className="shop-only shop-about">
-      <header className="shop-about__hero">
-        <div className="shop-about__copy">
-          <p className="shop-about__meta">关于 Stallink</p>
-          <h1>一家摊，一个链接。</h1>
-          <p>Stallink 是给漫展和市集摊位用的店铺和收银工具。顾客可以先看作品、价格和余量，摊主可以用同一个工作台管理活动、库存与订单。</p>
-          <Link className="button button--dark" href="/#catalog">浏览商品 <span aria-hidden="true">→</span></Link>
+    <div className="space-y-8">
+      <section className="mh-card overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-2 items-center">
+          <div className="p-6 sm:p-10 space-y-5">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-[var(--mh-subtle)] text-[var(--mh-ink)]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--mh-trust)]" aria-hidden="true" />
+              <span>关于集市坊 · Stallink 平台说明</span>
+            </div>
+            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--mh-ink)] leading-tight">
+              让每一家独立摊位，都拥有清晰的目录、报价与现场收银秩序
+            </h1>
+            <p className="text-sm sm:text-base text-[var(--mh-muted)] leading-relaxed">
+              集市坊（Stallink）是专为独立创作者、工作室与线下市集摊位打造的多商户平台：平台统一治理店铺开设与商品审核，商家按展会场次上架作品、配置组合套装与阶梯优惠，现场销售与店主在同一套后台完成开单、收款码核销与每日销售对账。
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Link href="/" className="mh-btn-primary mh-focus min-h-[44px] px-6 text-sm font-semibold inline-flex items-center">
+                逛公开商品目录
+              </Link>
+              <Link href="/onboard" className="mh-btn-secondary mh-focus min-h-[44px] px-5 text-sm font-medium inline-flex items-center">
+                了解开店流程
+              </Link>
+            </div>
+          </div>
+          <div className="h-[260px] sm:h-[360px] lg:h-full bg-[var(--mh-subtle)]">
+            <img src="/images/about-hero.jpg" alt="集市坊实体与线上展陈工作台" className="w-full h-full object-cover" />
+          </div>
         </div>
-        <Image className="shop-about__photo" src="/images/artist-alley-booth.webp" alt="创作者在市集摊位陈列印刷作品" width={1440} height={960} sizes="(max-width: 760px) 100vw, 50vw" />
-      </header>
-
-      <section aria-labelledby="shop-about-steps">
-        <h2 id="shop-about-steps">从展前上架到现场交付</h2>
-        <ol className="shop-about__steps" role="list">
-          {shopSteps.map(({ when, title, copy }) => (
-            <li key={when} className="shop-about__card">
-              <p className="shop-about__meta">{when}</p>
-              <h3>{title}</h3>
-              <p>{copy}</p>
-            </li>
-          ))}
-        </ol>
       </section>
 
-      <section aria-labelledby="shop-about-entry">
-        <h2 id="shop-about-entry">顾客与摊主入口</h2>
-        <div className="shop-about__entries">
-          <article className="shop-about__card">
-            <h3>逛展顾客</h3>
-            <p>打开摊位链接即可浏览商品。创建顾客账号后，可以保存你的称呼和联系方式。</p>
-            <Link className="button button--outline" href="/register">注册顾客账号 <span aria-hidden="true">→</span></Link>
-          </article>
-          <article className="shop-about__card">
-            <h3>摊主与工作人员</h3>
-            <p>使用你的工作账号登录，进入店铺管理或现场收银。</p>
-            <Link className="button button--outline" href="/login">登录工作台 <span aria-hidden="true">→</span></Link>
-          </article>
+      <section className="grid grid-cols-1 md:grid-cols-4 gap-4" aria-label="平台实时概览">
+        <div className="mh-card p-5 space-y-1">
+          <div className="text-xs text-[var(--mh-muted)]">公开在售商品</div>
+          <div className="mh-tabular text-2xl font-bold text-[var(--mh-ink)]">
+            {catalogCount == null ? "-" : `${catalogCount} 件`}
+          </div>
         </div>
+        <div className="mh-card p-5 space-y-1">
+          <div className="text-xs text-[var(--mh-muted)]">平台当前主题</div>
+          <div className="text-xl font-bold text-[var(--mh-ink)]">{THEME_LABELS[theme] ?? theme}</div>
+        </div>
+        <div className="mh-card p-5 space-y-1">
+          <div className="text-xs text-[var(--mh-muted)]">定价与优惠引擎</div>
+          <div className="text-xl font-bold text-[var(--mh-trust)]">阶梯价 + 组合套装</div>
+        </div>
+        <div className="mh-card p-5 space-y-1">
+          <div className="text-xs text-[var(--mh-muted)]">账务与对账</div>
+          <div className="text-xl font-bold text-[var(--mh-ink)]">日报快照 + CSV 导出</div>
+        </div>
+      </section>
+
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-4" aria-label="四端协同架构">
+        <article className="mh-card p-6 space-y-2.5">
+          <div className="text-xs font-semibold text-[var(--mh-accent)]">C 端 · 逛展顾客</div>
+          <h2 className="text-lg font-bold text-[var(--mh-ink)]">全场逛好物与店铺专栏</h2>
+          <p className="text-sm text-[var(--mh-muted)] leading-relaxed">
+            无需登录即可按关键词与价格排序检索所有启用店铺的过审作品，查看多图、余量与阶梯优惠，并进入独立店铺页面浏览各场展会排期与固定组合套装。
+          </p>
+        </article>
+        <article className="mh-card p-6 space-y-2.5">
+          <div className="text-xs font-semibold text-[var(--mh-trust)]">B 端 · 店主与现场销售</div>
+          <h2 className="text-lg font-bold text-[var(--mh-ink)]">开单收银与活动经营闭环</h2>
+          <p className="text-sm text-[var(--mh-muted)] leading-relaxed">
+            支持按活动设置场馆与币种（MYR/SGD/CNY）、上传作品多图、现场开单实时最优报价、多方式收款码核销、库存预留与退款回补，以及按日生成并导出 CSV 经营报表。
+          </p>
+        </article>
+        <article className="mh-card p-6 space-y-2.5">
+          <div className="text-xs font-semibold text-[var(--mh-ink)]">P 端 · 平台管理员</div>
+          <h2 className="text-lg font-bold text-[var(--mh-ink)]">店铺开设、上架审核与全站外观</h2>
+          <p className="text-sm text-[var(--mh-muted)] leading-relaxed">
+            集中开设认证创作者店铺与店主账号、实时控制新上架商品与组合套装的人工审核/自动过审开关，并管理全站主题风格设置。
+          </p>
+        </article>
       </section>
     </div>
-  );
-}
-
-export default function AboutPage() {
-  return (
-    <main className="ed-frame ed-about">
-      <ShopAbout />
-      <div className="ed-crumb">
-        <span className="ed-mono">关于</span>
-        <span className="ed-mono ed-sep" aria-hidden="true">/</span>
-        <span className="ed-mono" style={{ color: "var(--ink)" }}>Stallink</span>
-      </div>
-
-      <section className="ed-hero ed-hero--compact classic-intro">
-        <div>
-          <div className="ed-kicker">
-            <span className="ed-dash" aria-hidden="true" />
-            <span className="ed-mono">为漫展与市集摊位而生</span>
-          </div>
-          <h1 className="ed-title">一家摊，<br />一个链接。</h1>
-          <p className="ed-desc">Stallink 帮独立创作者把这一场活动的作品、库存和摊位号装进一条链接：展前线上先逛，开展现场再见，收摊即可复盘。</p>
-        </div>
-      </section>
-
-      <section className="exhibition-only exhibition-about-intro">
-        <div>
-          <span className="exhibition-kicker" lang="en">About Stallink</span>
-          <h1>在展场，<br />遇见创作者。</h1>
-          <p>展前浏览独立创作者的作品与价格，开展后按活动与摊位号找到他们。</p>
-          <Link className="exhibition-action" href="/#catalog">逛展场作品 <span aria-hidden="true">↗</span></Link>
-        </div>
-      </section>
-
-      <section className="exhibition-only exhibition-visit">
-        <h2>从作品目录，到摊位现场</h2>
-        <ol role="list">
-          <li><h3>先逛作品</h3><p>在作品目录搜索作品、摊位或活动，查看价格和余量。</p></li>
-          <li><h3>找到摊位</h3><p>打开作品的活动页，查看日期、场馆和摊位号。</p></li>
-          <li><h3>现场购买</h3><p>到摊位选购，由工作人员开单并当场取货。</p></li>
-        </ol>
-      </section>
-
-      <section className="ed-band classic-intro" aria-label="我们解决什么">
-        <div className="ed-frame ed-band__in">
-          <div>
-            <h2 className="ed-h2">从布货到收银，<br />一条链路打通。</h2>
-            <p className="ed-band__note">不再靠群里接龙、手抄订单和临时算账。商品、报价、收款与库存扣减都在同一个工作台里完成。</p>
-          </div>
-          <div className="ed-facts">
-            <div><b>链接</b><span>每家摊位独立入口</span></div>
-            <div><b>库存</b><span>共享池实时余量</span></div>
-            <div><b>开单</b><span>现场收款即扣减</span></div>
-            <div><b>套餐</b><span>组合优惠自动算价</span></div>
-          </div>
-        </div>
-      </section>
-
-      <section className="ed-steps classic-intro" aria-label="使用流程">
-        <h2>从线上到收银</h2>
-        <div className="ed-step-list">
-          <div className="ed-step">
-            <span className="ed-step__n">01</span>
-            <div>
-              <strong>展前，上传这一场的货</strong>
-              <p>按活动建库存、上传图片与阶梯价，只展示这一场真正带来的作品。</p>
-            </div>
-          </div>
-          <div className="ed-step">
-            <span className="ed-step__n">02</span>
-            <div>
-              <strong>开展，粉丝按摊位号找到你</strong>
-              <p>活动现场扫码进店，先看图和价、查余量，再走到摊位。</p>
-            </div>
-          </div>
-          <div className="ed-step">
-            <span className="ed-step__n">03</span>
-            <div>
-              <strong>现场，收银台开单交付</strong>
-              <p>记录订单与收款，库存同步扣减；订单、预占与流水可追溯，收摊即可复盘。</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="ed-shelf classic-intro" aria-label="面向谁">
-        <div className="ed-shelf__head">
-          <h2>为两类人准备</h2>
-        </div>
-        <div className="ed-about__cols">
-          <article className="ed-about__card">
-            <h3>给摊主 / 创作者</h3>
-            <p>一个工作台管理多场活动的商品、套餐与收款；共享库存避免超卖，订单状态与预占余量一目了然。</p>
-          </article>
-          <article className="ed-about__card">
-            <h3>给逛展顾客</h3>
-            <p>画册式摊位页，按活动看商品与价格，到现场扫码即可核对商品和库存。</p>
-          </article>
-        </div>
-      </section>
-
-      <section className="ed-about__cta classic-intro">
-        <h2>准备好摆出你的摊位了吗？</h2>
-        <div className="ed-actions">
-          <Link href="/register" className="ed-btn">注册顾客账号<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13L13 3M6 3h7v7" /></svg></Link>
-          <Link href="/login" className="ed-link">已有账号，登录</Link>
-        </div>
-      </section>
-
-      <footer className="ed-frame ed-foot classic-intro">
-        <div className="ed-foot__mark">STALLINK</div>
-        <div className="ed-foot__meta">
-          <div><span>顾客端</span><span>画册式摊位页</span></div>
-          <div><span>店员端</span><span>票据式工作台</span></div>
-          <div><span>入口</span><span>每家摊一条独立链接</span></div>
-        </div>
-      </footer>
-    </main>
   );
 }

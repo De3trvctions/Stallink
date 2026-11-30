@@ -1,0 +1,47 @@
+{
+  "name": "riso",
+  "displayName": "油印风格",
+  "world": "Riso Proof Press",
+  "tokens": {
+    "paper": "#f8fafd",
+    "surface": "#ffffff",
+    "tint": "#eef2fa",
+    "ink": "#111827",
+    "inkSoft": "#374151",
+    "muted": "#525d73",
+    "cobalt": "#183898",
+    "cobaltDark": "#122b78",
+    "line": "#d6e0f2",
+    "lineStrong": "#bac7e4",
+    "lineControl": "#4a597a",
+    "coral": "#ff5a6e",
+    "coralInk": "#b91c3c",
+    "coralSoft": "#fff0f2",
+    "yellow": "#f5c400",
+    "success": "#15803d"
+  },
+  "darkTokens": {
+    "paper": "#0d1324",
+    "surface": "#141d34",
+    "tint": "#1b2744",
+    "ink": "#eef2fa",
+    "inkSoft": "#c8d3eb",
+    "muted": "#96a6c8",
+    "cobalt": "#7da2ff",
+    "buttonBg": "#2952cc",
+    "line": "#263456",
+    "lineStrong": "#384b7a",
+    "lineControl": "#7c92c4",
+    "coralInk": "#ff7a8a",
+    "coralSoft": "#331522",
+    "yellow": "#f5c400",
+    "yellowInk": "#111827",
+    "success": "#4ade80"
+  },
+  "layouts": {
+    "customerHome": "web/src/components/riso-storefront.tsx#RisoCatalogHome",
+    "customerBooth": "web/src/components/riso-storefront.tsx#RisoBoothStorefront",
+    "staffPos": "web/src/components/riso-counter-view.tsx#RisoCounterView"
+  },
+  "stylesheet": "web/src/app/riso.css"
+}

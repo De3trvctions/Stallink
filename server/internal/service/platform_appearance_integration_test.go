@@ -61,9 +61,10 @@ func TestPlatformAppearance(t *testing.T) {
 	}
 	assertTheme(handler, http.MethodGet, nil, nil, "classic")
 	assertTheme(handler, http.MethodPut, exhibition, platform, "exhibition")
+	assertTheme(handler, http.MethodPut, map[string]string{"theme": "riso"}, platform, "riso")
 	assertTheme(handler, http.MethodPut, map[string]string{"theme": "shop"}, platform, "shop")
 
-	for _, invalid := range []string{"", "Exhibition", "exhibition ", "shop ", "missing"} {
+	for _, invalid := range []string{"", "Exhibition", "exhibition ", "shop ", "Riso", "riso ", "missing"} {
 		response := requestJSON(t, handler, http.MethodPut, endpoint, map[string]string{"theme": invalid}, platform)
 		if response.Code != http.StatusBadRequest {
 			t.Fatalf("invalid theme %q: status %d, body %s", invalid, response.Code, response.Body)

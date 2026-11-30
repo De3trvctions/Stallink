@@ -1,0 +1,2603 @@
+/* 孔版油印校色图录 · Riso Proof Press (4th platform theme) */
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) {
+  --canvas: #f8fafd;
+  --surface: #ffffff;
+  --surface-soft: #eef2fa;
+  --ink: #111827;
+  --ink-soft: #374151;
+  --muted: #525d73;
+  --line: #d6e0f2;
+  --line-strong: #bac7e4;
+  --line-control: #4a597a;
+  --accent: #183898;
+  --accent-dark: #122b78;
+  --accent-soft: #eef2fa;
+  --accent-light: #dfe7f6;
+  --riso-coral: #ff5a6e;
+  --riso-coral-ink: #b91c3c;
+  --riso-coral-soft: #fff0f2;
+  --riso-yellow: #f5c400;
+  --riso-yellow-hover: #e0b300;
+  --riso-yellow-ink: #111827;
+  --riso-btn-bg: #183898;
+  --riso-btn-hover: #122b78;
+  --riso-btn-ink: #ffffff;
+  --riso-danger-bg: #b91c3c;
+  --riso-danger-ink: #ffffff;
+  --riso-off-bg: #111827;
+  --riso-off-ink: #ffffff;
+  --warning: #b91c3c;
+  --warning-soft: #fff0f2;
+  --success: #15803d;
+  --success-soft: #ecfdf3;
+  --focus: #183898;
+  --radius-control: 4px;
+  --radius-card: 6px;
+  --radius-panel: 8px;
+  --radius-pill: 999px;
+  --shadow-1: none;
+  --shadow-2: 0 4px 16px rgb(24 56 152 / 0.08);
+  --shadow-soft: none;
+  --content: 1380px;
+  --font-display: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-ui: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light dark;
+  min-height: 100dvh;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 16px;
+  line-height: 1.5;
+  caret-color: var(--accent);
+  scrollbar-color: var(--accent) var(--canvas);
+}
+
+html:has(> head > meta[name="color-scheme"][content="light"]) body:has(#storefront-shell[data-storefront-theme="riso"]) {
+  color-scheme: light;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) ::selection {
+  background: var(--riso-yellow);
+  color: var(--riso-yellow-ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) [hidden] {
+  display: none !important;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────── */
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-control);
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-btn--primary {
+  background: var(--riso-btn-bg);
+  color: var(--riso-btn-ink);
+  border-color: var(--riso-btn-bg);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-btn--primary:hover:not(:disabled) {
+  background: var(--riso-btn-hover);
+  border-color: var(--riso-btn-hover);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-btn--outline {
+  background: var(--surface);
+  color: var(--accent);
+  border-color: var(--line-control);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-btn--outline:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-btn--block {
+  width: 100%;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-btn:disabled {
+  background: var(--line);
+  border-color: var(--line-strong);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-text-btn {
+  border: 0;
+  padding: 4px 6px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* ── Studio Masthead ─────────────────────────────────────────────── */
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .site-header {
+  background: var(--canvas);
+  border-bottom: 1.5px solid var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .site-brand__mark {
+  background: var(--riso-btn-bg);
+  color: var(--riso-btn-ink);
+  border-radius: var(--radius-control);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .header-account {
+  background: var(--riso-btn-bg);
+  border-color: var(--riso-btn-bg);
+  border-radius: var(--radius-control);
+  color: var(--riso-btn-ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .header-account:hover {
+  background: var(--riso-btn-hover);
+  border-color: var(--riso-btn-hover);
+  color: var(--riso-btn-ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 5px 11px;
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .theme-toggle:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .theme-toggle__to-dark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .theme-toggle__to-light {
+  display: none;
+  align-items: center;
+  gap: 5px;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not(:has(> head > meta[name="color-scheme"][content="light"])) body:has(#storefront-shell[data-storefront-theme="riso"]) .theme-toggle__to-dark {
+    display: none;
+  }
+
+  html:not(:has(> head > meta[name="color-scheme"][content="light"])) body:has(#storefront-shell[data-storefront-theme="riso"]) .theme-toggle__to-light {
+    display: inline-flex;
+  }
+}
+
+html:has(> head > meta[name="color-scheme"][content="dark"]) body:has(#storefront-shell[data-storefront-theme="riso"]) .theme-toggle__to-dark {
+  display: none;
+}
+
+html:has(> head > meta[name="color-scheme"][content="dark"]) body:has(#storefront-shell[data-storefront-theme="riso"]) .theme-toggle__to-light {
+  display: inline-flex;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .header-link,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .header-logout {
+  color: var(--ink-soft);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-masthead {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--canvas);
+  border-bottom: 1.5px solid var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-masthead__inner {
+  max-width: var(--content);
+  margin: 0 auto;
+  padding: 0 24px;
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-masthead__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  text-decoration: none;
+  min-width: 0;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-masthead__reg {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--accent);
+  flex: 0 0 auto;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-masthead__brand strong {
+  font-size: 1.08rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-masthead__coord {
+  padding: 3px 10px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-masthead__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-masthead__link,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-masthead__logout {
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-masthead__link:hover,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-masthead__logout:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-masthead__cta {
+  padding: 7px 14px;
+  border: 1.5px solid var(--riso-btn-bg);
+  border-radius: var(--radius-control);
+  background: var(--riso-btn-bg);
+  color: var(--riso-btn-ink);
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-masthead__cta:hover {
+  background: var(--riso-btn-hover);
+  border-color: var(--riso-btn-hover);
+}
+
+/* ── Dedicated Riso Customer Storefront (/ & /c/[slug]) ──────────── */
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-storefront {
+  max-width: var(--content);
+  margin: 0 auto;
+  padding: 24px 24px 72px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.63fr) minmax(320px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-hero__lead {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-hero__header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1.5px solid var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-hero__title-wrap h1,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-booth-banner h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 3vw, 2.55rem);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-hero__sub {
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  font-size: 0.94rem;
+  max-width: 62ch;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-anchor-link {
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-anchor-link:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-booth-banner {
+  padding: 18px 20px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-booth-banner__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-live-badge i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-live-badge.is-live {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-live-badge.is-live i {
+  background: var(--success);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-booth-coord {
+  padding: 4px 10px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--riso-yellow);
+  color: var(--riso-yellow-ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-booth-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+/* ── Featured Proof Showcase ─────────────────────────────────────── */
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 20px;
+  padding: 16px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-stage__media {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-stage__media img {
+  object-fit: cover;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-fallback {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 20px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-fallback strong {
+  font-size: 1.35rem;
+  color: var(--ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-stamp {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  padding: 4px 10px;
+  border: 1.5px solid var(--riso-coral-ink);
+  border-radius: var(--radius-control);
+  background: var(--riso-coral-soft);
+  color: var(--riso-coral-ink);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+  transform: rotate(-2deg);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-stamp--off {
+  border-color: var(--riso-off-bg);
+  background: var(--riso-off-bg);
+  color: var(--riso-off-ink);
+  transform: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-sticker {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 2;
+  padding: 4px 9px;
+  border: 1.5px solid var(--riso-yellow-ink);
+  border-radius: var(--radius-control);
+  background: var(--riso-yellow);
+  color: var(--riso-yellow-ink);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-stage__body {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-stage__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-booth-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-stage__body h2 {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-stage__body h2 a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-stage__body h2 a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-stage__desc {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-stage__foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-stage__price {
+  display: grid;
+  gap: 2px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-stage__price strong {
+  font-size: 1.45rem;
+  color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-stage__price span {
+  font-size: 0.8rem;
+  color: var(--riso-coral-ink);
+  font-weight: 700;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-stage__actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-thumbs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 8px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-thumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-thumb span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-thumb.is-active {
+  border: 1.5px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* ── Live Customer Picklist Panel ────────────────────────────────── */
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist {
+  position: sticky;
+  top: 74px;
+  display: flex;
+  flex-direction: column;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--surface-soft);
+  border-bottom: 1.5px solid var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__head p {
+  margin: 3px 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-count-pill {
+  padding: 3px 9px;
+  border-radius: var(--radius-control);
+  background: var(--riso-btn-bg);
+  color: var(--riso-btn-ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__close {
+  display: none;
+  padding: 6px 10px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__empty {
+  padding: 24px 16px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__empty p {
+  margin: 0;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__items {
+  list-style: none;
+  margin: 0;
+  padding: 0 16px;
+  max-height: min(44vh, 380px);
+  overflow-y: auto;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__item {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px dashed var(--line-strong);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__thumb {
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  background: var(--surface-soft);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-thumb-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__name {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__meta {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__saving {
+  display: inline-block;
+  width: fit-content;
+  padding: 1px 6px;
+  border-radius: var(--radius-control);
+  background: var(--riso-coral-soft);
+  color: var(--riso-coral-ink);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__ctrl {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__amount {
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-stepper button {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-stepper button:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-stepper button:disabled {
+  color: var(--line-strong);
+  cursor: not-allowed;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-stepper span {
+  min-width: 24px;
+  text-align: center;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__foot {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-top: 1.5px solid var(--accent);
+  background: var(--canvas);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__row--save {
+  color: var(--riso-coral-ink);
+  font-weight: 700;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__row--total {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__row--total strong {
+  font-size: 1.32rem;
+  color: var(--accent);
+}
+
+/* ── Specimen Catalog Grid ───────────────────────────────────────── */
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-catalog {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1.5px solid var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-catalog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-catalog__head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-catalog__controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 220px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-search:focus-within {
+  border-color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-search input {
+  border: 0;
+  background: transparent;
+  width: 100%;
+  min-width: 140px;
+  color: var(--ink);
+  font-size: 0.9rem;
+  outline: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-search__clear {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-sort-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-sort-group button {
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 0;
+  border-right: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-sort-group button:last-child {
+  border-right: 0;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-sort-group button.is-active {
+  background: var(--riso-btn-bg);
+  color: var(--riso-btn-ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-stock-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-stock-check input {
+  accent-color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-catalog__count {
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-specimen-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card {
+  display: flex;
+  flex-direction: column;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color 140ms ease;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card:hover {
+  border-color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card.is-picked {
+  border: 2px solid var(--accent);
+  background: var(--accent-soft);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card.is-soldout {
+  opacity: 0.72;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card__media {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card__media img {
+  object-fit: cover;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card__placeholder {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  color: var(--accent);
+  font-weight: 700;
+  text-align: center;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card__meta a {
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card__body h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card__body h3 a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card__body h3 a:hover {
+  color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card__foot {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card__foot > strong,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card__foot > div > strong {
+  color: var(--accent);
+  font-size: 1rem;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pick-btn {
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pick-btn:hover {
+  background: var(--riso-btn-bg);
+  border-color: var(--riso-btn-bg);
+  color: var(--riso-btn-ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-card__off-label {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-bundle-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-bundle-card {
+  display: grid;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-bundle-card.is-picked {
+  border-width: 2px;
+  background: var(--accent-soft);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-bundle-card__media {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--line);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-bundle-card__media img {
+  object-fit: cover;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-bundle-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-bundle-card__event {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-bundle-card__body h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-bundle-card__body h3 a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-bundle-card__parts {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-event-strip {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-event-item {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-event-item:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-event-item__date {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.86rem;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-event-item__body {
+  display: grid;
+  gap: 2px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-event-item__body span {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-event-item__booth {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-footer {
+  margin-top: 40px;
+  padding-top: 16px;
+  border-top: 1.5px solid var(--line-strong);
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-empty,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-error-box {
+  padding: 20px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+/* ── Dedicated Riso Live POS Counter (/counter) ──────────────────── */
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page > main.riso-pos {
+  display: grid;
+  gap: 14px;
+  padding: 18px 24px 36px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page > main.riso-pos > form.riso-pos__form {
+  max-width: none;
+  margin-top: 0;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1.5px solid var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__title {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__title h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__hint {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__session {
+  padding: 5px 12px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--accent);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__context {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(220px, 0.85fr);
+  gap: 14px;
+  align-items: start;
+  padding: 12px 14px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__event-field,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__caller {
+  display: grid;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__caller small {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__caller input {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__chips button {
+  padding: 5px 10px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__chips button[data-active="true"] {
+  border-color: var(--riso-btn-bg);
+  background: var(--riso-btn-bg);
+  color: var(--riso-btn-ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 365px;
+  gap: 18px;
+  align-items: start;
+  margin-top: 14px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__pad {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__toolbar-left {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__toolbar-left h2,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__subhead h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__count {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile:hover:not(.is-unavailable) {
+  border-color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile.is-selected {
+  border: 2px solid var(--accent);
+  background: var(--accent-soft);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile.is-unavailable {
+  opacity: 0.68;
+  border-color: var(--line-strong);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile__tap,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form button.riso-tile__tap {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form button.riso-tile__tap:hover:not(:disabled) {
+  background: transparent;
+  color: var(--ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile__tap:disabled {
+  cursor: not-allowed;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile__media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile__media img {
+  object-fit: cover;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile__placeholder {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile__count {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  padding: 4px 10px;
+  border-radius: var(--radius-control);
+  background: var(--riso-btn-bg);
+  color: var(--riso-btn-ink);
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 14px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile__body strong {
+  font-size: 0.96rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile__body small {
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile__body small.is-off {
+  color: var(--riso-coral-ink);
+  font-weight: 600;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile__price-row {
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile__price-row > span:first-child {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile__plus {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos .riso-sticker {
+  font-size: 0.75rem;
+  padding: 3px 7px;
+  bottom: 8px;
+  left: 8px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile__minus,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form button.riso-tile__minus {
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 0;
+  border-top: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--riso-coral-ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-tile__minus:hover,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form button.riso-tile__minus:hover {
+  background: var(--riso-coral-soft);
+  color: var(--riso-coral-ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__bundles {
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1.5px solid var(--line-strong);
+  display: grid;
+  gap: 12px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__subhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+/* ── Sticky Right POS Slip ───────────────────────────────────────── */
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__slip {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__slip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--surface-soft);
+  border-bottom: 1.5px solid var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__slip-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__slip-head span {
+  font-size: 0.82rem;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__slip-body {
+  padding: 12px 16px;
+  max-height: min(38vh, 300px);
+  overflow-y: auto;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__slip-empty {
+  margin: 0;
+  padding: 16px 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-slip-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-slip-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--line-strong);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-slip-line__info {
+  display: grid;
+  min-width: 0;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-slip-line__info strong {
+  font-size: 0.86rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-slip-line__info small {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-slip-line__amt {
+  font-size: 0.86rem;
+  min-width: 68px;
+  text-align: right;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-slip-breakdown {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 4px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-slip-breakdown > p {
+  margin: 0 0 2px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-slip-breakdown__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__slip-totals {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px;
+  border-top: 1.5px solid var(--accent);
+  background: var(--canvas);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__slip > .counter-submit,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form .riso-pos__slip > .counter-submit:not(:disabled),
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form .riso-pos-bar .riso-btn--primary:not(:disabled) {
+  border-radius: 0;
+  min-height: 48px;
+  font-size: 0.98rem;
+  background: var(--riso-btn-bg);
+  border-color: var(--riso-btn-bg);
+  color: var(--riso-btn-ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form .riso-pos-bar .riso-btn--primary:not(:disabled) {
+  border-radius: var(--radius-control);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form .riso-pos__slip > .counter-submit:not(:disabled):hover,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form .riso-pos-bar .riso-btn--primary:not(:disabled):hover {
+  background: var(--riso-btn-hover);
+  border-color: var(--riso-btn-hover);
+  color: var(--riso-btn-ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form .riso-pos__slip > .counter-submit:disabled,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form .riso-pos-bar .riso-btn--primary:disabled {
+  background: var(--line);
+  border-color: var(--line-strong);
+  color: var(--muted);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form .riso-stepper button {
+  min-height: 28px;
+  background: transparent;
+  color: var(--ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form .riso-stepper button:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* ── Cash Change Helper & Pending Bar ────────────────────────────── */
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-cash-helper {
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  display: grid;
+  gap: 10px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-cash-helper__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.84rem;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-cash-helper__bills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-cash-helper__bills button {
+  padding: 5px 10px;
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-cash-helper__bills button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-cash-helper__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-cash-helper__row input {
+  width: 140px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  text-align: right;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-cash-helper__result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: var(--riso-yellow);
+  color: var(--riso-yellow-ink);
+  font-weight: 800;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-cash-helper__result.is-short {
+  background: var(--riso-coral-soft);
+  color: var(--riso-coral-ink);
+  border: 1px solid var(--riso-coral-ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .counter-pending {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-card);
+  background: var(--riso-yellow);
+  color: var(--riso-yellow-ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .counter-pending__actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ── Native Dialogs (centered) ───────────────────────────────────── */
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) :is(.confirm-dialog, .pay-dialog, .riso-dialog) {
+  margin: auto;
+  padding: 0;
+  width: min(500px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-2);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) :is(.confirm-dialog, .pay-dialog, .riso-dialog)::backdrop {
+  background: rgb(17 24 39 / 0.5);
+  backdrop-filter: blur(2px);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-dialog__panel,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .pay-dialog__panel,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .confirm-dialog__panel {
+  padding: 20px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-dialog__head,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .pay-dialog__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1.5px solid var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-dialog__head h2,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .pay-dialog__head h1 {
+  margin: 2px 0 0;
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-dialog__head p {
+  margin: 4px 0 0;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-dialog__tag {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-dialog__close,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .pay-dialog__close {
+  width: 34px;
+  height: 34px;
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pass-list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pass-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pass-list li > div:first-child {
+  display: grid;
+  gap: 2px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pass-list li span {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pass-list__right {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-dialog__totals {
+  padding-top: 10px;
+  border-top: 1.5px solid var(--accent);
+  display: grid;
+  gap: 8px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-dialog__hint {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-dialog__actions {
+  margin-top: 14px;
+}
+
+/* ── Shared Workspace Shell & Secondary Pages ────────────────────── */
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-shell {
+  width: min(1440px, calc(100% - 24px));
+  margin: 14px auto 28px;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-sidebar {
+  background: var(--surface);
+  color: var(--ink);
+  border-right: 1.5px solid var(--accent);
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-sidebar__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-sidebar__logo {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--riso-btn-bg);
+  border-radius: var(--radius-control);
+  background: var(--riso-btn-bg);
+  color: var(--riso-btn-ink);
+  font-family: var(--font-mono);
+  font-weight: 800;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-sidebar__wordmark {
+  display: grid;
+  line-height: 1.2;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-sidebar__wordmark small {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-sidebar__identity {
+  margin: 4px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  display: grid;
+  gap: 2px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-sidebar__identity span {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-sidebar__heading {
+  display: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-nav {
+  display: grid;
+  gap: 12px;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  margin-top: 4px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-nav__group {
+  display: grid;
+  gap: 3px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-nav__label {
+  padding: 2px 10px;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-nav__index {
+  display: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-nav__icon {
+  display: inline-flex;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  color: currentColor;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-nav__link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-nav__link:hover {
+  background: var(--surface-soft);
+  color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-nav__link[data-active="true"] {
+  border-color: var(--riso-btn-bg);
+  background: var(--riso-btn-bg);
+  color: var(--riso-btn-ink);
+  box-shadow: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-sidebar__foot {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-strong);
+  display: grid;
+  gap: 8px;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-sidebar__back,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-sidebar__logout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+  color: var(--ink);
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-topbar {
+  background: var(--canvas);
+  border-bottom: 1.5px solid var(--line-strong);
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-topbar__link {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* Workspace cards, forms, buttons, reports */
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .button {
+  min-height: 40px;
+  border-radius: var(--radius-control);
+  font-weight: 700;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .button--dark,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .ed-btn,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form .button--dark,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form button:where(:not(.button--outline):not(.select-menu__trigger):not(.counter-sheet__close):not(.goods-modal__close):not(.review-cancel):not(.event-feature-button):not(.counter-product):not(.riso-tile__tap):not(.riso-tile__minus):not(.riso-sort-group button):not(.riso-search__clear):not(.riso-pos__chips button):not(.riso-stepper button)),
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page main > button:not(.button--outline):not(.select-menu__trigger) {
+  background: var(--riso-btn-bg);
+  border-color: var(--riso-btn-bg);
+  color: var(--riso-btn-ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .button--dark:hover:not(:disabled),
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form .button--dark:hover:not(:disabled),
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form button:where(:not(.button--outline):not(.select-menu__trigger):not(.counter-sheet__close):not(.goods-modal__close):not(.review-cancel):not(.event-feature-button):not(.counter-product):not(.riso-tile__tap):not(.riso-tile__minus):not(.riso-sort-group button):not(.riso-search__clear):not(.riso-pos__chips button):not(.riso-stepper button)):hover:not(:disabled),
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page main > button:not(.button--outline):not(.select-menu__trigger):hover:not(:disabled) {
+  background: var(--riso-btn-hover);
+  border-color: var(--riso-btn-hover);
+  color: var(--riso-btn-ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .button--outline,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form button.button--outline {
+  background: var(--surface);
+  border: 1.5px solid var(--line-control);
+  color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .button--danger,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page form button.button--danger {
+  background: var(--riso-danger-bg);
+  border-color: var(--riso-danger-bg);
+  color: var(--riso-danger-ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) :is(.field input, .field textarea, .field select, .select-menu__trigger) {
+  border: 1.5px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) > .select-menu__panel {
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-card,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .admin-overview .workspace-overview__lead,
+body:has(#storefront-shell[data-storefront-theme="riso"]) .report-page .report-sheet {
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-card:hover {
+  border-color: var(--accent);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .platform-appearance {
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-card);
+  background: var(--surface-soft);
+}
+
+/* Detail / Auth / About pages */
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .auth-page {
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: none;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .auth-story {
+  background: var(--riso-btn-bg);
+  color: var(--riso-btn-ink);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .auth-story h2 em {
+  color: var(--riso-yellow);
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .product-detail__media {
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-card);
+  background: var(--surface-soft);
+}
+
+/* Mobile Dock hidden on desktop */
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-mobile-dock {
+  display: none;
+}
+
+/* ── Responsive Breakpoints ──────────────────────────────────────── */
+
+@media (max-width: 1180px) {
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-specimen-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__workspace {
+    grid-template-columns: minmax(0, 1fr) 330px;
+  }
+}
+
+@media (max-width: 960px) {
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-proof-stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-bundle-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-storefront,
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos,
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-page > main.riso-pos {
+    padding: 14px 14px 92px;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__context,
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__grid,
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-specimen-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist,
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__slip {
+    display: none;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist[data-open="true"],
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-pos__slip[data-open="true"] {
+    display: flex;
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 70;
+    max-height: 82dvh;
+    border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+    box-shadow: 0 -10px 30px rgb(17 24 39 / 0.24);
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-picklist__close {
+    display: inline-flex;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-mobile-dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1.5px solid var(--accent);
+    background: var(--surface);
+    box-shadow: 0 -4px 16px rgb(24 56 152 / 0.1);
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-mobile-dock__summary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1.5px solid var(--line-control);
+    border-radius: var(--radius-control);
+    background: var(--surface-soft);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-mobile-dock__summary span {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--ink);
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-mobile-dock__summary strong {
+    color: var(--accent);
+    font-size: 1rem;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-shell {
+    grid-template-columns: minmax(0, 1fr);
+    width: calc(100% - 12px);
+    margin: 8px auto 24px;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-sidebar {
+    padding: 10px 12px;
+    gap: 8px;
+    border-right: 0;
+    border-bottom: 1.5px solid var(--accent);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-sidebar__identity {
+    display: none;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-sidebar__foot {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+    display: flex;
+    gap: 6px;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-sidebar__back {
+    display: none;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-nav {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 8px;
+    margin-top: 0;
+    padding-bottom: 8px;
+    scrollbar-width: thin;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-nav__group {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-nav__label {
+    display: none;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .workspace-nav__link {
+    min-height: 36px;
+    padding: 4px 10px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 767px) {
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .site-header--workspace .site-header__note,
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .site-header--workspace .header-link[href="/about"] {
+    display: none;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-masthead__inner {
+    padding: 0 14px;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-masthead__coord {
+    display: none;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-bundle-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .riso-event-item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  /* Fix mobile appearance bar overlap from base appearance.css */
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .appearance-page :is(.appearance-status, .appearance-message--error, .appearance-message--ok, .appearance-message--info, .appearance-offline) {
+    position: static;
+    inset: auto;
+    z-index: auto;
+    padding-bottom: 0.9rem;
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .appearance-page .appearance-actions {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 40;
+    gap: 8px;
+    margin-top: 0;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 1.5px solid var(--accent);
+    box-shadow: 0 -4px 16px rgb(24 56 152 / 0.1);
+  }
+
+  body:has(#storefront-shell[data-storefront-theme="riso"]) .appearance-page .appearance-actions > span {
+    font-size: 0.78rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body:has(#storefront-shell[data-storefront-theme="riso"]) *,
+  body:has(#storefront-shell[data-storefront-theme="riso"]) *::before,
+  body:has(#storefront-shell[data-storefront-theme="riso"]) *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* ── Riso Darkroom 夜色油印深色色板（系统偏好 + 手动切换双路径同步） ── */
+
+@media (prefers-color-scheme: dark) {
+  html:not(:has(> head > meta[name="color-scheme"][content="light"])) body:has(#storefront-shell[data-storefront-theme="riso"]) {
+    color-scheme: dark;
+    --canvas: #0d1324;
+    --surface: #141d34;
+    --surface-soft: #1b2744;
+    --ink: #eef2fa;
+    --ink-soft: #c8d3eb;
+    --muted: #96a6c8;
+    --line: #263456;
+    --line-strong: #384b7a;
+    --line-control: #7c92c4;
+    --accent: #7da2ff;
+    --accent-dark: #9dbaff;
+    --accent-soft: #1b2744;
+    --accent-light: #263a68;
+    --riso-coral: #ff5a6e;
+    --riso-coral-ink: #ff7a8a;
+    --riso-coral-soft: #331522;
+    --riso-yellow: #f5c400;
+    --riso-yellow-hover: #e0b300;
+    --riso-yellow-ink: #111827;
+    --riso-btn-bg: #2952cc;
+    --riso-btn-hover: #3762e0;
+    --riso-btn-ink: #f8fafd;
+    --riso-danger-bg: #b91c3c;
+    --riso-danger-ink: #ffffff;
+    --riso-off-bg: #263456;
+    --riso-off-ink: #eef2fa;
+    --warning: #ff7a8a;
+    --warning-soft: #331522;
+    --success: #4ade80;
+    --success-soft: #0e2c1c;
+    --focus: #7da2ff;
+    --shadow-2: 0 8px 24px rgb(0 0 0 / 0.45);
+  }
+}
+
+html:has(> head > meta[name="color-scheme"][content="dark"]) body:has(#storefront-shell[data-storefront-theme="riso"]) {
+  color-scheme: dark;
+  --canvas: #0d1324;
+  --surface: #141d34;
+  --surface-soft: #1b2744;
+  --ink: #eef2fa;
+  --ink-soft: #c8d3eb;
+  --muted: #96a6c8;
+  --line: #263456;
+  --line-strong: #384b7a;
+  --line-control: #7c92c4;
+  --accent: #7da2ff;
+  --accent-dark: #9dbaff;
+  --accent-soft: #1b2744;
+  --accent-light: #263a68;
+  --riso-coral: #ff5a6e;
+  --riso-coral-ink: #ff7a8a;
+  --riso-coral-soft: #331522;
+  --riso-yellow: #f5c400;
+  --riso-yellow-hover: #e0b300;
+  --riso-yellow-ink: #111827;
+  --riso-btn-bg: #2952cc;
+  --riso-btn-hover: #3762e0;
+  --riso-btn-ink: #f8fafd;
+  --riso-danger-bg: #b91c3c;
+  --riso-danger-ink: #ffffff;
+  --riso-off-bg: #263456;
+  --riso-off-ink: #eef2fa;
+  --warning: #ff7a8a;
+  --warning-soft: #331522;
+  --success: #4ade80;
+  --success-soft: #0e2c1c;
+  --focus: #7da2ff;
+  --shadow-2: 0 8px 24px rgb(0 0 0 / 0.45);
+}
+
+html:has(#storefront-shell[data-storefront-theme="riso"]) {
+  background: #f8fafd;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not(:has(> head > meta[name="color-scheme"][content="light"])):has(#storefront-shell[data-storefront-theme="riso"]) {
+    background: #0d1324;
+  }
+}
+
+html:has(> head > meta[name="color-scheme"][content="dark"]):has(#storefront-shell[data-storefront-theme="riso"]) {
+  background: #0d1324;
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .appearance-tag--live {
+  background: color-mix(in srgb, var(--success) 16%, var(--surface));
+}
+
+body:has(#storefront-shell[data-storefront-theme="riso"]) .appearance-tag--draft {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}

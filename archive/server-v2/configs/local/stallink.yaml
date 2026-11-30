@@ -1,0 +1,17 @@
+# 仅用于定位 Nacos 配置中心，运行时业务配置由 Nacos 下发。
+server:
+  name: stallink
+  id: stallink-local
+nacos:
+  host: 127.0.0.1
+  port: 8848
+  namespace: stallink
+  group_name: DEFAULT_GROUP
+  username: "$STALLINK_NACOS_USERNAME"
+  password: "$STALLINK_NACOS_PASSWORD"
+  log_dir: ./logs/nacos/stallink/config
+  cache_dir: ./logs/nacos/stallink/config-cache
+  log_level: error
+  remote_config:
+    data_id: stallink.yaml
+    group: DEFAULT_GROUP
