@@ -1,6 +1,6 @@
-import type { GoodImage, UserRole } from "./types";
+import type { GoodImage, PriceTier, UserRole } from "./types";
 
-const FALLBACK_GALLERY = [
+export const FALLBACK_GALLERY = [
   "/images/prod-headphones.jpg",
   "/images/prod-keyboard.jpg",
   "/images/prod-kettle.jpg",
@@ -30,6 +30,15 @@ export function majorToMinor(amount: string | number): number | null {
   return minor;
 }
 
+export function deterministicFallbackImage(seed: string | number = 0): string {
+  const text = String(seed);
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) {
+    hash = (hash * 31 + text.charCodeAt(i)) | 0;
+  }
+  return FALLBACK_GALLERY[Math.abs(hash) % FALLBACK_GALLERY.length];
+}
+
 export function resolveGoodImage(
   imageURL: string | null | undefined,
   images: GoodImage[] | undefined,
@@ -38,12 +47,30 @@ export function resolveGoodImage(
   if (imageURL && imageURL.trim()) return imageURL;
   const first = images?.[0]?.url;
   if (first && first.trim()) return first;
-  const text = String(seed);
-  let hash = 0;
-  for (let i = 0; i < text.length; i++) {
-    hash = (hash * 31 + text.charCodeAt(i)) | 0;
+  return deterministicFallbackImage(seed);
+}
+
+export function validatePriceTiers(unitPriceMinor: number, tiers: PriceTier[]): string | null {
+  if (!Number.isInteger(unitPriceMinor) || unitPriceMinor <= 0) {
+    return "单价必须大于 0";
   }
-  return FALLBACK_GALLERY[Math.abs(hash) % FALLBACK_GALLERY.length];
+  const seen = new Set<number>();
+  for (const tier of tiers) {
+    if (!Number.isInteger(tier.quantity) || tier.quantity < 2 || tier.quantity > 100000) {
+      return "阶梯件数须为 2 至 100000 的整数";
+    }
+    if (seen.has(tier.quantity)) {
+      return `阶梯件数 ${tier.quantity} 重复，请合并或删除`;
+    }
+    seen.add(tier.quantity);
+    if (!Number.isInteger(tier.totalPriceMinor) || tier.totalPriceMinor <= 0) {
+      return `买 ${tier.quantity} 件的总价必须大于 0`;
+    }
+    if (tier.totalPriceMinor >= unitPriceMinor * tier.quantity) {
+      return `买 ${tier.quantity} 件的阶梯总价须严格低于按单价计算的金额`;
+    }
+  }
+  return null;
 }
 
 export function eventStatusLabel(status?: string): string {

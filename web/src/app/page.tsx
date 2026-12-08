@@ -3,42 +3,70 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ProductDrawer } from "@/components/product-drawer";
+import { SafeImg } from "@/components/safe-img";
 import { useMarketplace } from "@/components/marketplace-provider";
 import * as api from "@/lib/api";
 import { formatMoney, resolveGoodImage } from "@/lib/format";
 import type { PublicGood } from "@/lib/types";
 
+interface CatalogState {
+  key: string;
+  goods: PublicGood[];
+  error: string;
+}
+
 export default function StorefrontHomePage() {
   const { searchQuery, setSearchQuery } = useMarketplace();
-  const [goods, setGoods] = useState<PublicGood[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [loadError, setLoadError] = useState<string>("");
+  const [debouncedQuery, setDebouncedQuery] = useState(() => searchQuery.trim());
   const [activeShopSlug, setActiveShopSlug] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("default");
+  const [reloadNonce, setReloadNonce] = useState<number>(0);
+  const [catalogState, setCatalogState] = useState<CatalogState>({
+    key: "",
+    goods: [],
+    error: "",
+  });
   const [selectedGood, setSelectedGood] = useState<PublicGood | null>(null);
 
   useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed === debouncedQuery) return;
+    const delay = trimmed === "" ? 0 : 250;
+    const timer = setTimeout(() => {
+      setDebouncedQuery(trimmed);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [searchQuery, debouncedQuery]);
+
+  const requestKey = `${debouncedQuery}\u0000${sortBy}\u0000${reloadNonce}`;
+  const loading = catalogState.key !== requestKey;
+  const goods = catalogState.goods;
+  const loadError = catalogState.key === requestKey ? catalogState.error : "";
+
+  useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setLoadError("");
-    void (async () => {
-      try {
-        const res = await api.fetchPublicCatalog(searchQuery.trim(), sortBy);
+    void api
+      .fetchPublicCatalog(debouncedQuery, sortBy)
+      .then((res) => {
         if (cancelled) return;
-        setGoods(res.goods || []);
-      } catch (err) {
-        if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : "目录加载失败");
-          setGoods([]);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
+        setCatalogState({
+          key: requestKey,
+          goods: res.goods || [],
+          error: "",
+        });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setCatalogState({
+          key: requestKey,
+          goods: [],
+          error: err instanceof Error ? err.message : "目录加载失败",
+        });
+      });
     return () => {
       cancelled = true;
     };
-  }, [searchQuery, sortBy]);
+  }, [debouncedQuery, sortBy, requestKey]);
 
   const shopOptions = useMemo(() => {
     const map = new Map<string, { slug: string; name: string; count: number }>();
@@ -58,13 +86,23 @@ export default function StorefrontHomePage() {
     return Array.from(map.values());
   }, [goods]);
 
+  const effectiveShopSlug = useMemo(() => {
+    if (activeShopSlug === "all") return "all";
+    return shopOptions.some((s) => s.slug === activeShopSlug) ? activeShopSlug : "all";
+  }, [activeShopSlug, shopOptions]);
+
   const visibleGoods = useMemo(() => {
-    if (activeShopSlug === "all") return goods;
-    return goods.filter((g) => g.shopSlug === activeShopSlug);
-  }, [goods, activeShopSlug]);
+    if (effectiveShopSlug === "all") return goods;
+    return goods.filter((g) => g.shopSlug === effectiveShopSlug);
+  }, [goods, effectiveShopSlug]);
 
   const showSpotlight =
-    activeShopSlug === "all" && searchQuery.trim() === "" && sortBy === "default" && visibleGoods.length >= 2;
+    !loading &&
+    !loadError &&
+    effectiveShopSlug === "all" &&
+    debouncedQuery === "" &&
+    sortBy === "default" &&
+    visibleGoods.length >= 2;
   const heroGood = visibleGoods[0];
   const secondaryGood = visibleGoods[1];
 
@@ -83,7 +121,8 @@ export default function StorefrontHomePage() {
                   发现独立创作者摊位，一站逛遍线下市集热款
                 </h1>
                 <p className="text-sm text-[var(--mh-muted)] leading-relaxed line-clamp-2">
-                  {heroGood.description || `来自「${heroGood.shopName || "认证摊位"}」的在售精选好物，支持实时库存核验与阶梯优惠报价。`}
+                  {heroGood.description ||
+                    `来自「${heroGood.shopName || "认证摊位"}」的在售精选好物，支持实时库存核验与阶梯优惠报价。`}
                 </p>
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <button
@@ -106,9 +145,10 @@ export default function StorefrontHomePage() {
                 onClick={() => setSelectedGood(heroGood)}
                 className="mh-focus w-full sm:w-[240px] md:w-[270px] aspect-square rounded-[12px] overflow-hidden bg-[var(--mh-subtle)] shrink-0 cursor-pointer"
               >
-                <img
+                <SafeImg
                   src={resolveGoodImage(heroGood.imageURL, heroGood.images, heroGood.goodId || heroGood.name)}
                   alt={heroGood.name}
+                  fallbackSeed={heroGood.goodId || heroGood.name}
                   className="mh-prod-img w-full h-full object-cover"
                 />
               </button>
@@ -126,9 +166,14 @@ export default function StorefrontHomePage() {
                     onClick={() => setSelectedGood(secondaryGood)}
                     className="mh-focus w-full aspect-[16/10] rounded-[10px] overflow-hidden bg-[var(--mh-subtle)] block cursor-pointer"
                   >
-                    <img
-                      src={resolveGoodImage(secondaryGood.imageURL, secondaryGood.images, secondaryGood.goodId || secondaryGood.name)}
+                    <SafeImg
+                      src={resolveGoodImage(
+                        secondaryGood.imageURL,
+                        secondaryGood.images,
+                        secondaryGood.goodId || secondaryGood.name,
+                      )}
                       alt={secondaryGood.name}
+                      fallbackSeed={secondaryGood.goodId || secondaryGood.name}
                       className="mh-prod-img w-full h-full object-cover"
                     />
                   </button>
@@ -162,12 +207,12 @@ export default function StorefrontHomePage() {
       )}
 
       <section aria-label="市集商品筛选与排序" className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 md:pb-0">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 md:pb-0 min-w-0 max-w-full">
           <button
             type="button"
             onClick={() => setActiveShopSlug("all")}
-            className={`mh-focus min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap cursor-pointer transition-colors ${
-              activeShopSlug === "all"
+            className={`mh-focus min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              effectiveShopSlug === "all"
                 ? "bg-[var(--mh-ink)] text-[#FFFFFF]"
                 : "bg-[var(--mh-surface)] text-[var(--mh-muted)] border border-[var(--mh-border)] hover:text-[var(--mh-ink)]"
             }`}
@@ -175,13 +220,13 @@ export default function StorefrontHomePage() {
             全部摊位（{goods.length}）
           </button>
           {shopOptions.map((shop) => {
-            const active = activeShopSlug === shop.slug;
+            const active = effectiveShopSlug === shop.slug;
             return (
               <button
                 key={shop.slug}
                 type="button"
                 onClick={() => setActiveShopSlug(shop.slug)}
-                className={`mh-focus min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                className={`mh-focus min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   active
                     ? "bg-[var(--mh-ink)] text-[#FFFFFF]"
                     : "bg-[var(--mh-surface)] text-[var(--mh-muted)] border border-[var(--mh-border)] hover:text-[var(--mh-ink)]"
@@ -193,7 +238,7 @@ export default function StorefrontHomePage() {
           })}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 md:shrink-0 max-w-full">
           {[
             { id: "default", label: "默认排期" },
             { id: "newest", label: "最新上架" },
@@ -204,7 +249,7 @@ export default function StorefrontHomePage() {
               key={s.id}
               type="button"
               onClick={() => setSortBy(s.id)}
-              className={`mh-focus min-h-[38px] px-3 rounded-full text-xs font-medium whitespace-nowrap cursor-pointer ${
+              className={`mh-focus min-h-[38px] px-3 rounded-full text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
                 sortBy === s.id
                   ? "bg-[var(--mh-subtle)] text-[var(--mh-ink)] font-semibold"
                   : "text-[var(--mh-muted)] hover:text-[var(--mh-ink)]"
@@ -217,27 +262,54 @@ export default function StorefrontHomePage() {
       </section>
 
       <section aria-label="在售市集商品列表" className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base sm:text-lg font-bold text-[var(--mh-ink)]">
-            {searchQuery.trim()
-              ? `搜索“${searchQuery.trim()}”的精选商品`
-              : activeShopSlug === "all"
+            {debouncedQuery
+              ? `搜索“${debouncedQuery}”的精选商品`
+              : effectiveShopSlug === "all"
                 ? "在售好物图录"
-                : `${shopOptions.find((s) => s.slug === activeShopSlug)?.name ?? "店铺"}在售好物`}
+                : `${shopOptions.find((s) => s.slug === effectiveShopSlug)?.name ?? "店铺"}在售好物`}
           </h2>
-          <span className="mh-tabular text-xs text-[var(--mh-muted)]">共 {visibleGoods.length} 件公开在售作品</span>
+          <span className="mh-tabular text-xs text-[var(--mh-muted)]">
+            {loading ? "正在更新目录..." : `共 ${visibleGoods.length} 件公开在售作品`}
+          </span>
         </div>
 
         {loading ? (
-          <div className="mh-card p-10 text-center text-sm text-[var(--mh-muted)]">正在加载公开商品目录...</div>
+          <div className="space-y-4" aria-busy="true" aria-label="正在加载公开商品目录">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {Array.from({ length: 8 }).map((_, idx) => (
+                <div key={idx} className="mh-card overflow-hidden animate-pulse">
+                  <div className="aspect-[4/3] bg-[var(--mh-subtle)]" />
+                  <div className="p-4 space-y-2.5">
+                    <div className="h-3 w-1/2 rounded bg-[var(--mh-subtle)]" />
+                    <div className="h-4 w-4/5 rounded bg-[var(--mh-subtle)]" />
+                    <div className="h-4 w-2/3 rounded bg-[var(--mh-subtle)]" />
+                    <div className="pt-2 border-t border-[var(--mh-border)]/70 flex items-center justify-between">
+                      <div className="h-5 w-16 rounded bg-[var(--mh-subtle)]" />
+                      <div className="h-8 w-16 rounded-full bg-[var(--mh-subtle)]" />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         ) : loadError ? (
-          <div className="mh-card p-10 text-center space-y-2">
+          <div className="mh-card p-10 text-center space-y-3">
             <p className="text-sm font-medium text-[var(--mh-danger)]">{loadError}</p>
-            <p className="text-xs text-[var(--mh-muted)]">请确认本地后端服务已运行在 :8080。</p>
+            <p className="text-xs text-[var(--mh-muted)]">请确认后端服务已启动且网络连接正常。</p>
+            <button
+              type="button"
+              onClick={() => setReloadNonce((n) => n + 1)}
+              className="mh-btn-secondary mh-focus px-5 min-h-[40px] text-xs font-medium cursor-pointer"
+            >
+              重新加载目录
+            </button>
           </div>
         ) : visibleGoods.length === 0 ? (
           <div className="mh-card p-10 text-center space-y-3">
-            <p className="text-sm text-[var(--mh-muted)]">当前筛选条件下暂无已审核通过并公开在售的商品。</p>
+            <p className="text-sm font-medium text-[var(--mh-ink)]">暂无符合条件的公开在售商品</p>
+            <p className="text-xs text-[var(--mh-muted)]">可以尝试更换关键词、切换摊位或重置排序条件。</p>
             <button
               type="button"
               onClick={() => {
@@ -259,9 +331,10 @@ export default function StorefrontHomePage() {
                   onClick={() => setSelectedGood(good)}
                   className="mh-focus aspect-[4/3] bg-[var(--mh-subtle)] overflow-hidden text-left cursor-pointer relative"
                 >
-                  <img
+                  <SafeImg
                     src={resolveGoodImage(good.imageURL, good.images, good.goodId || good.name)}
                     alt={good.name}
+                    fallbackSeed={good.goodId || good.name}
                     className="mh-prod-img w-full h-full object-cover"
                   />
                   {good.soldOut && (

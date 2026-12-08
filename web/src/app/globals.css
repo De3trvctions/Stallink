@@ -21,18 +21,21 @@
   color: var(--mh-ink);
   font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
   min-height: 100dvh;
+  overflow-x: clip;
 }
 
 * {
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
   padding: 0;
   background-color: #F7F8FA;
   color: #0F1419;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
 }
 
 .mh-tabular {

@@ -54,8 +54,29 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   }, []);
 
   useEffect(() => {
-    void refreshUser();
-  }, [refreshUser]);
+    let active = true;
+    void (async () => {
+      try {
+        const u = await api.fetchMe();
+        if (!active) return;
+        setUser(u);
+        setBackendOnline(true);
+      } catch (err) {
+        if (!active) return;
+        setUser(null);
+        if (err instanceof api.ApiError && err.status === 401) {
+          setBackendOnline(true);
+        } else {
+          setBackendOnline(false);
+        }
+      } finally {
+        if (active) setLoadingUser(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleLogout = useCallback(async () => {
     try {
@@ -83,12 +104,16 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     >
       {children}
       {toast && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none" aria-live="polite">
-          <div className="px-4 py-2.5 rounded-full bg-[#0F1419] text-[#FFFFFF] text-sm font-medium shadow-lg flex items-center gap-2">
+        <div
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="px-4 py-2.5 rounded-full bg-[#0F1419] text-[#FFFFFF] text-sm font-medium shadow-lg flex items-center gap-2 max-w-[calc(100vw-2rem)]">
             <svg className="w-4 h-4 text-[#2DD4BF] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            <span>{toast}</span>
+            <span className="truncate">{toast}</span>
           </div>
         </div>
       )}

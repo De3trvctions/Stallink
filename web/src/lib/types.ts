@@ -56,6 +56,7 @@ export interface BundleOffer {
   bundleListingId: string;
   bundleId?: string;
   shopSlug?: string;
+  shopName?: string;
   eventId: string;
   eventName: string;
   name: string;
@@ -65,6 +66,7 @@ export interface BundleOffer {
   priceLabel: string;
   priceTiers: PriceTier[];
   remaining: number;
+  isListed?: boolean;
   imageURL: string | null;
   images: GoodImage[];
   components: BundleComponent[];
@@ -87,6 +89,7 @@ export interface Booth {
   id: string;
   name: string;
   notice: string;
+  coverURL?: string;
   slug: string;
   events: {
     scheduled: BoothEvent[];
@@ -116,7 +119,9 @@ export interface GoodListing {
   eventName: string;
   currency: string;
   unitPriceMinor: number;
+  priceLabel?: string;
   priceTiers: PriceTier[];
+  listedQty?: number;
   soldQty: number;
   reservedQty: number;
   remaining: number;
@@ -153,12 +158,17 @@ export interface StaffListing {
   reviewStatus: string;
   reviewNote: string;
   imageURL: string | null;
+  images?: GoodImage[];
 }
 
 export interface StaffBundle {
   bundleListingId: string;
   bundleId: string;
+  shopId?: string;
+  shopName?: string;
+  shopSlug?: string;
   eventId?: string;
+  eventName?: string;
   name: string;
   description: string;
   currency: string;
@@ -171,7 +181,24 @@ export interface StaffBundle {
   reviewNote: string;
   revision?: number;
   imageURL: string | null;
+  images?: GoodImage[];
   components: BundleComponent[];
+}
+
+export interface BundleGoodDraftInput {
+  name: string;
+  description?: string;
+  totalStock: number;
+  unitPriceMinor: number;
+  priceTiers?: PriceTier[];
+  isListed?: boolean;
+}
+
+export interface BundleComponentInput {
+  goodId?: string;
+  draftKey?: string;
+  quantity: number;
+  draft?: BundleGoodDraftInput;
 }
 
 export interface PayCode {
@@ -184,13 +211,26 @@ export interface PayCode {
   imageURL: string;
 }
 
-export interface QuoteGroup {
+export interface PriceAllocation {
+  listingId: string;
+  goodId: string;
+  name: string;
+  quantity: number;
+  unitPriceMinor: number;
+  lineTotalMinor: number;
+}
+
+export interface PricingGroup {
   kind: string;
+  ruleId?: string;
+  ruleVersion?: number;
   name: string;
   applications: number;
   totalMinor: number;
-  lines: { name: string; quantity: number }[];
+  lines: PriceAllocation[];
 }
+
+export type QuoteGroup = PricingGroup;
 
 export interface OrderQuote {
   id: string;
@@ -202,6 +242,7 @@ export interface OrderQuote {
   baseMinor: number;
   savingsMinor: number;
   itemCount: number;
+  lines: PriceAllocation[];
   groups: QuoteGroup[];
 }
 
@@ -210,6 +251,8 @@ export interface StaffOrderLine {
   qty: number;
   unitPriceMinor: number;
   lineTotalMinor: number;
+  discountMinor?: number;
+  priceLabel?: string;
 }
 
 export interface StaffOrder {
@@ -232,6 +275,7 @@ export interface StaffOrder {
   eventId: string;
   eventName: string;
   lines: StaffOrderLine[];
+  pricingGroups?: PricingGroup[] | null;
 }
 
 export interface ShopSettings {
@@ -277,6 +321,7 @@ export interface ReportCurrencyRow {
   discountMinor: number;
   refundMinor: number;
   cashOverShortMinor: number;
+  cashTenderedOrders?: number;
 }
 
 export interface ReportEventRow {
@@ -317,6 +362,7 @@ export interface DailyReport {
   discountMinor: number;
   refundMinor: number;
   cashOverShortMinor: number;
+  cashTenderedOrders?: number;
   averageMinor: number;
   currencies: ReportCurrencyRow[];
   events: ReportEventRow[];
@@ -341,10 +387,13 @@ export interface PlatformGood {
   revision: number;
   totalStock: number;
   images: GoodImage[];
+  imageURL?: string | null;
   listings: {
     listingId: string;
+    eventId?: string;
     eventName: string;
     currency: string;
+    unitPriceMinor?: number;
     priceLabel: string;
     priceTiers: PriceTier[];
     remaining: number;
@@ -366,9 +415,11 @@ export interface PlatformBundle {
   unitPriceMinor: number;
   remaining: number;
   isListed: boolean;
+  eventId?: string;
   eventName: string;
   priceTiers: PriceTier[];
   images: GoodImage[];
+  imageURL?: string | null;
   components: BundleComponent[];
 }
 
@@ -385,5 +436,55 @@ export type StorefrontTheme = "classic" | "exhibition" | "shop" | "riso";
 export interface PlatformAppearance {
   theme: StorefrontTheme;
   updatedAt?: string | null;
-  updatedBy?: { id?: string; loginName?: string; displayName?: string } | null;
+  updatedBy?: { id: string; name: string } | null;
+}
+
+export interface IdResult {
+  id: string;
+}
+
+export interface OkResult {
+  ok: boolean;
+}
+
+export interface CreateGoodResult {
+  goodId: string;
+  listingId: string;
+  eventId: string;
+}
+
+export interface CreateBundleResult {
+  bundleId: string;
+  bundleListingId: string;
+  eventId: string;
+}
+
+export interface UploadedGoodImagesResult {
+  images: GoodImage[];
+}
+
+export interface SetFeaturedEventResult {
+  ok: boolean;
+  featuredEventId: string;
+}
+
+export interface CreateCashPayCodeResult {
+  id: string;
+  name: string;
+  kind: "cash";
+  isDefault: boolean;
+  imageURL: string;
+}
+
+export interface CreateQrPayCodeResult {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  imageURL: string;
+}
+
+export interface CreatePlatformShopResult {
+  id: string;
+  slug: string;
+  adminLogin: string;
 }

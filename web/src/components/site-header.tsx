@@ -9,17 +9,29 @@ import { useMarketplace } from "./marketplace-provider";
 export function SiteHeader() {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, searchQuery, setSearchQuery, handleLogout } = useMarketplace();
+  const { user, loadingUser, backendOnline, refreshUser, searchQuery, setSearchQuery, handleLogout } =
+    useMarketplace();
 
   const navLinkClass = (active: boolean) =>
-    `mh-focus min-h-[44px] px-3 rounded-full text-sm font-medium whitespace-nowrap inline-flex items-center transition-colors ${
+    `mh-focus min-h-[44px] md:px-2.5 lg:px-3 rounded-full text-sm font-medium whitespace-nowrap hidden md:inline-flex items-center transition-colors ${
       active
         ? "bg-[var(--mh-subtle)] text-[var(--mh-ink)] font-semibold"
         : "text-[var(--mh-muted)] hover:text-[var(--mh-ink)] hover:bg-[var(--mh-subtle)]"
     }`;
 
+  const mobileStripLinkClass = (active: boolean) =>
+    `mh-focus min-h-[40px] px-2.5 rounded-full text-xs font-medium whitespace-nowrap inline-flex items-center shrink-0 transition-colors ${
+      active
+        ? "bg-[var(--mh-subtle)] text-[var(--mh-ink)] font-semibold"
+        : "text-[var(--mh-muted)] hover:text-[var(--mh-ink)]"
+    }`;
+
   function handleSearchChange(val: string) {
     setSearchQuery(val);
+  }
+
+  function handleSearchSubmit(e: React.FormEvent) {
+    e.preventDefault();
     if (pathname !== "/") {
       router.push("/");
     }
@@ -28,7 +40,7 @@ export function SiteHeader() {
   return (
     <>
       <header className="sticky top-0 z-30 h-[68px] border-b border-[var(--mh-border)] bg-[var(--mh-surface)]">
-        <div className="max-w-[1360px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-5">
+        <div className="max-w-[1360px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-2 md:gap-3 lg:gap-5">
           <Link
             href="/"
             onClick={() => setSearchQuery("")}
@@ -43,7 +55,7 @@ export function SiteHeader() {
             <span className="text-base font-bold tracking-tight whitespace-nowrap text-[var(--mh-ink)]">集市坊</span>
           </Link>
 
-          <div className="flex-1 max-w-[440px] hidden md:block">
+          <form onSubmit={handleSearchSubmit} className="flex-1 min-w-[140px] max-w-[240px] lg:max-w-[440px] hidden md:block">
             <div className="relative flex items-center">
               <svg className="w-4 h-4 text-[var(--mh-muted)] absolute left-3.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" />
@@ -53,14 +65,14 @@ export function SiteHeader() {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                placeholder="搜索市集商品、展会或创作者摊位"
+                placeholder={pathname === "/" ? "搜索市集商品、展会或创作者摊位" : "输入关键词并按回车搜索"}
                 aria-label="搜索市集商品、展会或创作者摊位"
-                className="mh-focus w-full h-10 pl-10 pr-8 text-sm rounded-[10px] bg-[var(--mh-subtle)] border border-transparent text-[var(--mh-ink)] placeholder:text-[var(--mh-muted)] focus:bg-[var(--mh-surface)] focus:border-[var(--mh-border)] transition-colors"
+                className="mh-focus w-full h-10 pl-10 pr-3 text-sm rounded-[10px] bg-[var(--mh-subtle)] border border-transparent text-[var(--mh-ink)] placeholder:text-[var(--mh-muted)] focus:bg-[var(--mh-surface)] focus:border-[var(--mh-border)] transition-colors"
               />
             </div>
-          </div>
+          </form>
 
-          <nav className="flex items-center gap-1 sm:gap-1.5 shrink-0" aria-label="主导航">
+          <nav className="flex items-center gap-1 lg:gap-1.5 shrink-0" aria-label="主导航">
             <Link href="/" className={navLinkClass(pathname === "/")}>
               逛市集
             </Link>
@@ -98,16 +110,23 @@ export function SiteHeader() {
             )}
 
             {!user && (
-              <Link href="/onboard" className={`${navLinkClass(pathname === "/onboard")} hidden sm:inline-flex`}>
+              <Link href="/onboard" className={navLinkClass(pathname === "/onboard")}>
                 创作者入驻
               </Link>
             )}
 
             {user ? (
-              <div className="flex items-center gap-1.5 ml-1">
-                <span className="hidden lg:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-[var(--mh-subtle)] text-[var(--mh-ink)]">
-                  {roleLabel(user.role)} · {user.loginName}
-                </span>
+              <div className="flex items-center gap-1.5 md:ml-1">
+                <Link
+                  href="/me"
+                  title="查看账号与个人资料"
+                  className="mh-focus hidden md:inline-flex items-center min-h-[40px] px-2.5 lg:px-3 rounded-full text-xs font-medium bg-[var(--mh-subtle)] text-[var(--mh-ink)] hover:bg-[#E4E9EF] transition-colors max-w-[130px] lg:max-w-[220px]"
+                >
+                  <span className="truncate">
+                    <span className="hidden lg:inline">{roleLabel(user.role)} · </span>
+                    {user.loginName}
+                  </span>
+                </Link>
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
@@ -119,7 +138,7 @@ export function SiteHeader() {
             ) : (
               <Link
                 href="/login"
-                className="mh-btn-dark mh-focus min-h-[40px] px-4 text-xs sm:text-sm font-medium inline-flex items-center whitespace-nowrap"
+                className="mh-btn-dark mh-focus min-h-[40px] px-3.5 sm:px-4 text-xs sm:text-sm font-medium inline-flex items-center whitespace-nowrap"
               >
                 登录 / 注册
               </Link>
@@ -129,46 +148,87 @@ export function SiteHeader() {
       </header>
 
       <div className="md:hidden border-b border-[var(--mh-border)] bg-[var(--mh-surface)] px-4 py-2.5 space-y-2">
-        <div className="relative flex items-center">
-          <svg className="w-4 h-4 text-[var(--mh-muted)] absolute left-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
-            <circle cx="11" cy="11" r="7" />
-            <path d="M20 20L16.5 16.5" strokeLinecap="round" />
-          </svg>
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => handleSearchChange(e.target.value)}
-            placeholder="搜索市集商品、展会或创作者摊位"
-            aria-label="搜索市集商品、展会或创作者摊位"
-            className="mh-focus w-full h-11 pl-9 pr-3 text-sm rounded-[10px] bg-[var(--mh-subtle)] border border-transparent text-[var(--mh-ink)] placeholder:text-[var(--mh-muted)]"
-          />
-        </div>
-        <div className="flex items-center justify-between text-xs text-[var(--mh-muted)]">
-          <div className="flex items-center gap-3">
-            <Link href="/onboard" className="font-medium text-[var(--mh-accent)] py-1">
-              创作者入驻
+        <form onSubmit={handleSearchSubmit} className="relative flex items-center gap-2">
+          <div className="relative flex-1 flex items-center">
+            <svg className="w-4 h-4 text-[var(--mh-muted)] absolute left-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20L16.5 16.5" strokeLinecap="round" />
+            </svg>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              placeholder={pathname === "/" ? "搜索市集商品、展会或摊位" : "输入关键词并搜索"}
+              aria-label="搜索市集商品、展会或创作者摊位"
+              className="mh-focus w-full h-11 pl-9 pr-3 text-sm rounded-[10px] bg-[var(--mh-subtle)] border border-transparent text-[var(--mh-ink)] placeholder:text-[var(--mh-muted)]"
+            />
+          </div>
+          {pathname !== "/" && (
+            <button
+              type="submit"
+              className="mh-btn-secondary mh-focus min-h-[44px] px-3.5 text-xs font-medium shrink-0 cursor-pointer"
+            >
+              搜索
+            </button>
+          )}
+        </form>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
+            <Link href="/" className={mobileStripLinkClass(pathname === "/")}>
+              逛市集
             </Link>
+            <Link href="/about" className={mobileStripLinkClass(pathname === "/about")}>
+              关于平台
+            </Link>
+            {(!user || user.role === "customer") && (
+              <Link
+                href="/onboard"
+                className={`mh-focus min-h-[40px] px-2.5 rounded-full text-xs font-medium whitespace-nowrap inline-flex items-center shrink-0 ${
+                  pathname === "/onboard" ? "bg-[var(--mh-accent-tint)] text-[var(--mh-accent)] font-semibold" : "text-[var(--mh-accent)]"
+                }`}
+              >
+                创作者入驻
+              </Link>
+            )}
             {user?.role === "shop_admin" && (
-              <Link href="/merchant" className="font-medium text-[var(--mh-ink)] py-1">
+              <Link href="/merchant" className={mobileStripLinkClass(pathname.startsWith("/merchant"))}>
                 商家工作台
               </Link>
             )}
             {(user?.role === "shop_admin" || user?.role === "sales") && (
-              <Link href="/counter" className="font-medium text-[var(--mh-ink)] py-1">
+              <Link href="/counter" className={mobileStripLinkClass(pathname.startsWith("/counter"))}>
                 现场开单
               </Link>
             )}
             {user?.role === "platform_admin" && (
-              <Link href="/platform" className="font-medium text-[var(--mh-ink)] py-1">
+              <Link href="/platform" className={mobileStripLinkClass(pathname.startsWith("/platform"))}>
                 平台治理
               </Link>
             )}
           </div>
-          <Link href={user ? "/me" : "/login"} className="font-medium text-[var(--mh-ink)] py-1">
-            {user ? user.loginName : "登录 / 注册"}
+          <Link
+            href={user ? "/me" : "/login"}
+            className="mh-focus min-h-[40px] px-2.5 rounded-full text-xs font-medium text-[var(--mh-ink)] bg-[var(--mh-subtle)] inline-flex items-center shrink-0 max-w-[120px]"
+          >
+            <span className="truncate">{user ? user.loginName : "登录 / 注册"}</span>
           </Link>
         </div>
       </div>
+
+      {!loadingUser && !backendOnline && (
+        <div role="status" className="border-b border-[var(--mh-warn)]/25 bg-[var(--mh-warn-tint)] text-[var(--mh-warn)]">
+          <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-medium">
+            <span>后端服务（:8080）当前不可达，部分实时目录与操作功能暂不可用。</span>
+            <button
+              type="button"
+              onClick={() => void refreshUser()}
+              className="mh-focus min-h-[32px] px-3 rounded-full bg-[var(--mh-surface)] border border-[var(--mh-border)] text-[var(--mh-ink)] cursor-pointer shrink-0"
+            >
+              重新检测
+            </button>
+          </div>
+        </div>
+      )}
     </>
   );
 }

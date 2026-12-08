@@ -16,7 +16,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <MarketplaceProvider>
           <div className="mh-shell flex flex-col">
             <SiteHeader />
-            <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 sm:py-7">
+            <main className="flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 py-5 sm:py-7 min-w-0">
               {children}
             </main>
             <footer className="border-t border-[var(--mh-border)] bg-[var(--mh-surface)] mt-12">

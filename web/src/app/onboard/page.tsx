@@ -7,6 +7,22 @@ import { useMarketplace } from "@/components/marketplace-provider";
 export default function CreatorOnboardPage() {
   const { user } = useMarketplace();
 
+  const ctaTitle =
+    user?.role === "platform_admin"
+      ? "你当前是平台管理员，可直接前往后台开设新店铺"
+      : user?.role === "shop_admin"
+        ? "你已拥有店主权限，可进入工作台管理本店"
+        : user?.role === "sales"
+          ? "你当前是现场销售员，可直接进入开单台服务顾客"
+          : user?.role === "customer"
+            ? "你当前以顾客身份登录，可继续逛市集或切换店主账号"
+            : "已有店主、店员或管理员账号？";
+
+  const ctaDesc =
+    user?.role === "customer"
+      ? "如需入驻开店，请联系平台管理员在「平台治理后台」为你创建独立店铺与店主账号。"
+      : "如需开通新店铺，请联系平台管理员在「平台治理后台」创建。";
+
   return (
     <div className="max-w-3xl mx-auto space-y-6">
       <div className="space-y-2">
@@ -24,7 +40,7 @@ export default function CreatorOnboardPage() {
           <div className="mh-tabular text-xs font-bold text-[var(--mh-accent)]">01 · 开通店铺</div>
           <h2 className="text-base font-bold text-[var(--mh-ink)]">平台分配店铺与主账号</h2>
           <p className="text-xs text-[var(--mh-muted)] leading-relaxed">
-            平台管理员在治理后台为创作者设定店铺名称、唯一链接标识（例如 `alpha`）与首位店主账号。
+            平台管理员在治理后台为创作者设定店铺名称、唯一链接标识（例如「alpha」）与首位店主账号。
           </p>
         </div>
         <div className="mh-card p-5 space-y-2">
@@ -45,18 +61,10 @@ export default function CreatorOnboardPage() {
 
       <div className="mh-card p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="text-sm font-semibold text-[var(--mh-ink)]">
-            {user?.role === "platform_admin"
-              ? "你当前是平台管理员，可直接前往后台开设新店铺"
-              : user?.role === "shop_admin"
-                ? "你已拥有店主权限，可进入工作台管理本店"
-                : "已有店主、店员或管理员账号？"}
-          </div>
-          <p className="text-xs text-[var(--mh-muted)]">
-            如需开通新店铺，请联系平台管理员在「平台治理后台」创建。
-          </p>
+          <div className="text-sm font-semibold text-[var(--mh-ink)]">{ctaTitle}</div>
+          <p className="text-xs text-[var(--mh-muted)]">{ctaDesc}</p>
         </div>
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           {user?.role === "platform_admin" ? (
             <Link href="/platform" className="mh-btn-primary mh-focus min-h-[42px] px-5 text-sm font-semibold inline-flex items-center">
               前往开设店铺
@@ -65,14 +73,29 @@ export default function CreatorOnboardPage() {
             <Link href="/merchant" className="mh-btn-primary mh-focus min-h-[42px] px-5 text-sm font-semibold inline-flex items-center">
               进入商家工作台
             </Link>
+          ) : user?.role === "sales" ? (
+            <Link href="/counter" className="mh-btn-primary mh-focus min-h-[42px] px-5 text-sm font-semibold inline-flex items-center">
+              进入现场开单
+            </Link>
+          ) : user?.role === "customer" ? (
+            <>
+              <Link href="/" className="mh-btn-primary mh-focus min-h-[42px] px-5 text-sm font-semibold inline-flex items-center">
+                逛市集好物
+              </Link>
+              <Link href="/login" className="mh-btn-secondary mh-focus min-h-[42px] px-4 text-sm font-medium inline-flex items-center">
+                切换账号登录
+              </Link>
+            </>
           ) : (
             <Link href="/login" className="mh-btn-primary mh-focus min-h-[42px] px-5 text-sm font-semibold inline-flex items-center">
               前往登录
             </Link>
           )}
-          <Link href="/" className="mh-btn-secondary mh-focus min-h-[42px] px-4 text-sm font-medium inline-flex items-center">
-            返回逛市集
-          </Link>
+          {user?.role !== "customer" && (
+            <Link href="/" className="mh-btn-secondary mh-focus min-h-[42px] px-4 text-sm font-medium inline-flex items-center">
+              返回逛市集
+            </Link>
+          )}
         </div>
       </div>
     </div>

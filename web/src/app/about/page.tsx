@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { SafeImg } from "@/components/safe-img";
 import * as api from "@/lib/api";
 
 const THEME_LABELS: Record<string, string> = {
@@ -12,15 +13,25 @@ const THEME_LABELS: Record<string, string> = {
 };
 
 export default function AboutPlatformPage() {
-  const [catalogCount, setCatalogCount] = useState<number | null>(null);
-  const [theme, setTheme] = useState<string>("classic");
+  const [stats, setStats] = useState<{
+    loading: boolean;
+    catalogCount: number | null;
+    theme: string;
+  }>({
+    loading: true,
+    catalogCount: null,
+    theme: "classic",
+  });
 
   useEffect(() => {
     let active = true;
     void Promise.allSettled([api.fetchPublicCatalog(), api.fetchPlatformAppearance()]).then(([catRes, appRes]) => {
       if (!active) return;
-      if (catRes.status === "fulfilled") setCatalogCount(catRes.value.total);
-      if (appRes.status === "fulfilled" && appRes.value.theme) setTheme(appRes.value.theme);
+      setStats({
+        loading: false,
+        catalogCount: catRes.status === "fulfilled" ? catRes.value.total : null,
+        theme: appRes.status === "fulfilled" && appRes.value.theme ? appRes.value.theme : "classic",
+      });
     });
     return () => {
       active = false;
@@ -30,9 +41,9 @@ export default function AboutPlatformPage() {
   return (
     <div className="space-y-8">
       <section className="mh-card overflow-hidden">
-        <div className="grid grid-cols-1 lg:grid-cols-2 items-center">
-          <div className="p-6 sm:p-10 space-y-5">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-[var(--mh-subtle)] text-[var(--mh-ink)]">
+        <div className="grid grid-cols-1 lg:grid-cols-2 items-stretch">
+          <div className="p-6 sm:p-10 space-y-5 flex flex-col justify-center">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-[var(--mh-subtle)] text-[var(--mh-ink)] self-start">
               <span className="w-1.5 h-1.5 rounded-full bg-[var(--mh-trust)]" aria-hidden="true" />
               <span>关于集市坊 · Stallink 平台说明</span>
             </div>
@@ -51,22 +62,29 @@ export default function AboutPlatformPage() {
               </Link>
             </div>
           </div>
-          <div className="h-[260px] sm:h-[360px] lg:h-full bg-[var(--mh-subtle)]">
-            <img src="/images/about-hero.jpg" alt="集市坊实体与线上展陈工作台" className="w-full h-full object-cover" />
+          <div className="min-h-[260px] lg:min-h-[340px] h-[260px] sm:h-[360px] lg:h-full bg-[var(--mh-subtle)]">
+            <SafeImg
+              src="/images/about-hero.jpg"
+              fallbackSrc="/images/prod-lamp.jpg"
+              alt="集市坊实体与线上展陈工作台"
+              className="w-full h-full object-cover"
+            />
           </div>
         </div>
       </section>
 
-      <section className="grid grid-cols-1 md:grid-cols-4 gap-4" aria-label="平台实时概览">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" aria-label="平台实时概览">
         <div className="mh-card p-5 space-y-1">
           <div className="text-xs text-[var(--mh-muted)]">公开在售商品</div>
           <div className="mh-tabular text-2xl font-bold text-[var(--mh-ink)]">
-            {catalogCount == null ? "-" : `${catalogCount} 件`}
+            {stats.loading ? "加载中..." : stats.catalogCount == null ? "暂不可用" : `${stats.catalogCount} 件`}
           </div>
         </div>
         <div className="mh-card p-5 space-y-1">
           <div className="text-xs text-[var(--mh-muted)]">平台当前主题</div>
-          <div className="text-xl font-bold text-[var(--mh-ink)]">{THEME_LABELS[theme] ?? theme}</div>
+          <div className="text-xl font-bold text-[var(--mh-ink)]">
+            {stats.loading ? "加载中..." : THEME_LABELS[stats.theme] ?? stats.theme}
+          </div>
         </div>
         <div className="mh-card p-5 space-y-1">
           <div className="text-xs text-[var(--mh-muted)]">定价与优惠引擎</div>

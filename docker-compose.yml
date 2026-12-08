@@ -1,25 +1,49 @@
+# ==============================================================================
+# Stallink（集市坊）本地基础设施编排（PostgreSQL 16 + Redis 7 + Nacos 2.4）
+#
+# 快速启动：
+#   cp .env.example .env          # 可选：自定义端口或数据库密码
+#   docker compose up -d          # 自动启动依赖并发布 server/configs/nacos/stallink.yaml
+#
+# 说明：
+# - 仅绑定 127.0.0.1 回环地址，避免本地开发依赖暴露到局域网。
+# - Go 后端（make dev）与 Next.js 前端（make web）在宿主机运行，方便调试与热重载。
+# - 修改 server/configs/nacos/stallink.yaml 后，可执行 make nacos-publish 或
+#   docker compose up -d nacos-publish 重新发布到 Nacos（namespace=stallink）。
+# ==============================================================================
+
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: postgres
+    container_name: ${POSTGRES_CONTAINER_NAME:-postgres}
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: stallink
-      POSTGRES_DB: stallink
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stallink}
+      POSTGRES_DB: ${POSTGRES_DB:-stallink}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - stallink-postgres:/var/lib/postgresql/data
+    networks:
+      - stallink-net
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d stallink"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-stallink}"]
       interval: 5s
       timeout: 5s
       retries: 20
 
   redis:
     image: redis:7-alpine
+    container_name: ${REDIS_CONTAINER_NAME:-stallink-redis}
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - stallink-redis:/data
+    networks:
+      - stallink-net
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -28,42 +52,54 @@ services:
 
   nacos:
     image: nacos/nacos-server:v2.4.3
+    container_name: ${NACOS_CONTAINER_NAME:-stallink-nacos}
+    restart: unless-stopped
     environment:
       MODE: standalone
       NACOS_AUTH_ENABLE: "true"
-      NACOS_AUTH_TOKEN: SecretKey012345678901234567890123456789012345678901234567890123456789
-      NACOS_AUTH_IDENTITY_KEY: serverIdentity
-      NACOS_AUTH_IDENTITY_VALUE: security
+      NACOS_AUTH_TOKEN: ${NACOS_AUTH_TOKEN:-SecretKey012345678901234567890123456789012345678901234567890123456789}
+      NACOS_AUTH_IDENTITY_KEY: ${NACOS_AUTH_IDENTITY_KEY:-serverIdentity}
+      NACOS_AUTH_IDENTITY_VALUE: ${NACOS_AUTH_IDENTITY_VALUE:-security}
     ports:
-      - "127.0.0.1:8848:8848"
-      - "127.0.0.1:9848:9848"
+      - "127.0.0.1:${NACOS_PORT:-8848}:8848"
+      - "127.0.0.1:${NACOS_GRPC_PORT:-9848}:9848"
     volumes:
       - stallink-nacos:/home/nacos/data
+    networks:
+      - stallink-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8848/nacos/v1/console/health/readiness >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
 
   nacos-publish:
     image: curlimages/curl:8.11.1
+    container_name: stallink-nacos-publish
     depends_on:
       nacos:
-        condition: service_started
+        condition: service_healthy
+    environment:
+      NACOS_USERNAME: ${STALLINK_NACOS_USERNAME:-nacos}
+      NACOS_PASSWORD: ${STALLINK_NACOS_PASSWORD:-nacos}
     volumes:
       - ./server/configs/nacos/stallink.yaml:/config/stallink.yaml:ro
+    networks:
+      - stallink-net
     restart: "no"
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         set -eu
-        i=0
-        until curl -fsS http://nacos:8848/nacos/v1/console/health/readiness >/dev/null; do
-          i=$$((i+1))
-          if [ "$$i" -gt 60 ]; then
-            echo "nacos did not become ready" >&2
-            exit 1
-          fi
-          sleep 2
-        done
-        token=$$(curl -fsS -X POST http://nacos:8848/nacos/v1/auth/login --data-urlencode username=nacos --data-urlencode password=nacos | sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p')
+        token=$$(curl -fsS -X POST http://nacos:8848/nacos/v1/auth/login \
+          --data-urlencode "username=$$NACOS_USERNAME" \
+          --data-urlencode "password=$$NACOS_PASSWORD" \
+          | sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p')
         test -n "$$token"
-        curl -fsS -X POST http://nacos:8848/nacos/v1/console/namespaces -H "accessToken: $$token" -d 'customNamespaceId=stallink&namespaceName=stallink&namespaceDesc=Stallink' || true
+        curl -fsS -X POST http://nacos:8848/nacos/v1/console/namespaces \
+          -H "accessToken: $$token" \
+          -d 'customNamespaceId=stallink&namespaceName=stallink&namespaceDesc=Stallink' || true
         curl -fsS -X POST http://nacos:8848/nacos/v1/cs/configs \
           -H "accessToken: $$token" \
           --data-urlencode dataId=stallink.yaml \
@@ -72,8 +108,13 @@ services:
           --data-urlencode type=yaml \
           --data-urlencode content@/config/stallink.yaml
         echo
-        echo "published configs/nacos/stallink.yaml"
+        echo "published configs/nacos/stallink.yaml to namespace stallink"
+
+networks:
+  stallink-net:
+    driver: bridge
 
 volumes:
   stallink-postgres:
+  stallink-redis:
   stallink-nacos:

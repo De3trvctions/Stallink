@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { SafeImg } from "@/components/safe-img";
 import { formatMoney, resolveGoodImage } from "@/lib/format";
 import type { PublicGood } from "@/lib/types";
 
@@ -11,11 +12,7 @@ interface ProductDrawerProps {
 }
 
 export function ProductDrawer({ good, onClose }: ProductDrawerProps) {
-  const [activeImageIdx, setActiveImageIdx] = useState(0);
-
-  useEffect(() => {
-    setActiveImageIdx(0);
-  }, [good]);
+  const [selection, setSelection] = useState<{ goodKey: string; idx: number }>({ goodKey: "", idx: 0 });
 
   useEffect(() => {
     if (!good) return;
@@ -28,10 +25,13 @@ export function ProductDrawer({ good, onClose }: ProductDrawerProps) {
 
   if (!good) return null;
 
+  const goodKey = `${good.listingId}:${good.goodId}`;
+  const activeImageIdx = selection.goodKey === goodKey ? selection.idx : 0;
+  const fallbackSeed = good.goodId || good.name;
   const imageList =
     good.images && good.images.length > 0
       ? good.images.map((img) => img.url)
-      : [resolveGoodImage(good.imageURL, good.images, good.goodId || good.name)];
+      : [resolveGoodImage(good.imageURL, good.images, fallbackSeed)];
   const activeImg = imageList[activeImageIdx] || imageList[0];
   const shopName = good.shopName || "认证创作者摊位";
   const shopSlug = good.shopSlug;
@@ -40,11 +40,15 @@ export function ProductDrawer({ good, onClose }: ProductDrawerProps) {
     <>
       <div className="fixed inset-0 z-40 bg-black/35" onClick={onClose} aria-hidden="true" />
       <aside
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="product-drawer-title"
         className="fixed top-0 right-0 z-50 h-full w-full max-w-[460px] bg-[var(--mh-surface)] border-l border-[var(--mh-border)] flex flex-col"
-        aria-label="商品详情"
       >
         <div className="flex items-center justify-between px-5 h-16 border-b border-[var(--mh-border)] shrink-0">
-          <h2 className="text-base font-semibold text-[var(--mh-ink)]">作品详情与活动场次</h2>
+          <h2 id="product-drawer-title" className="text-base font-semibold text-[var(--mh-ink)]">
+            作品详情与活动场次
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -60,7 +64,12 @@ export function ProductDrawer({ good, onClose }: ProductDrawerProps) {
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           <div className="space-y-2.5">
             <div className="rounded-[14px] overflow-hidden bg-[var(--mh-subtle)] aspect-[4/3]">
-              <img src={activeImg} alt={good.name} className="w-full h-full object-cover" />
+              <SafeImg
+                src={activeImg}
+                alt={good.name}
+                fallbackSeed={fallbackSeed}
+                className="w-full h-full object-cover"
+              />
             </div>
             {imageList.length > 1 && (
               <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -68,12 +77,18 @@ export function ProductDrawer({ good, onClose }: ProductDrawerProps) {
                   <button
                     key={`${url}-${idx}`}
                     type="button"
-                    onClick={() => setActiveImageIdx(idx)}
+                    onClick={() => setSelection({ goodKey, idx })}
+                    aria-label={`查看第 ${idx + 1} 张图片`}
                     className={`mh-focus w-14 h-14 rounded-[10px] overflow-hidden border shrink-0 cursor-pointer ${
                       idx === activeImageIdx ? "border-[var(--mh-accent)] ring-2 ring-[var(--mh-accent)]/20" : "border-[var(--mh-border)]"
                     }`}
                   >
-                    <img src={url} alt={`${good.name} 图 ${idx + 1}`} className="w-full h-full object-cover" />
+                    <SafeImg
+                      src={url}
+                      alt={`${good.name} 图 ${idx + 1}`}
+                      fallbackSeed={`${fallbackSeed}-${idx}`}
+                      className="w-full h-full object-cover"
+                    />
                   </button>
                 ))}
               </div>
