@@ -1,10 +1,9 @@
 "use client";
 
-import React, { createContext, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import * as api from "@/lib/api";
-import { isStorefrontTheme, STOREFRONT_THEME_LABELS } from "@/lib/format";
-import type { StorefrontTheme, User } from "@/lib/types";
+import type { User } from "@/lib/types";
 
 interface ProfileDraft {
   userId: string;
@@ -18,9 +17,6 @@ interface MarketplaceContextValue {
   backendOnline: boolean;
   refreshUser: () => Promise<void>;
   handleLogout: () => Promise<void>;
-  storefrontTheme: StorefrontTheme | null;
-  themeStatus: "loading" | "ready" | "error";
-  themePreview: boolean;
   profileDraft: ProfileDraft | null;
   setProfileDraft: React.Dispatch<React.SetStateAction<ProfileDraft | null>>;
   toast: string | null;
@@ -29,50 +25,14 @@ interface MarketplaceContextValue {
 
 const MarketplaceContext = createContext<MarketplaceContextValue | null>(null);
 
-function ThemePreview({ onChange }: { onChange: (theme: StorefrontTheme | null) => void }) {
-  const requested = useSearchParams().get("previewTheme");
-
-  useEffect(() => {
-    onChange(isStorefrontTheme(requested) ? requested : null);
-    return () => onChange(null);
-  }, [requested, onChange]);
-
-  return null;
-}
-
 export function MarketplaceProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isStorefront = pathname === "/" || pathname === "/about" || pathname.startsWith("/shop/");
   const [user, setUser] = useState<User | null>(null);
   const [loadingUser, setLoadingUser] = useState(true);
   const [backendOnline, setBackendOnline] = useState(true);
   const [toast, setToast] = useState<{ message: string; error?: boolean } | null>(null);
-  const [appearance, setAppearance] = useState<{
-    pathname: string;
-    theme: StorefrontTheme;
-    status: "ready" | "error";
-  }>({ pathname: "", theme: "classic", status: "ready" });
-  const [previewTheme, setPreviewTheme] = useState<StorefrontTheme | null>(null);
   const [profileDraft, setProfileDraft] = useState<ProfileDraft | null>(null);
   const logoutInProgress = useRef(false);
-  const canPreview = isStorefront && user?.role === "platform_admin";
-  const themePreview = canPreview && previewTheme !== null;
-
-  useEffect(() => {
-    if (!isStorefront) return;
-    let active = true;
-
-    void api.fetchPlatformAppearance().then(({ theme }) => {
-      if (!isStorefrontTheme(theme)) throw new Error("Invalid storefront theme");
-      if (active) setAppearance({ pathname, theme, status: "ready" });
-    }).catch(() => {
-      if (active) setAppearance((current) => ({ ...current, pathname, status: "error" }));
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [isStorefront, pathname]);
 
   const showToast = useCallback((msg: string) => {
     setToast({ message: msg });
@@ -167,20 +127,12 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         backendOnline,
         refreshUser,
         handleLogout,
-        storefrontTheme: isStorefront ? ((canPreview && previewTheme) || appearance.theme) : null,
-        themeStatus: appearance.pathname === pathname ? appearance.status : "loading",
-        themePreview,
         profileDraft,
         setProfileDraft,
         toast: toast?.message ?? null,
         showToast,
       }}
     >
-      {canPreview && (
-        <Suspense>
-          <ThemePreview onChange={setPreviewTheme} />
-        </Suspense>
-      )}
       {children}
       {toast && (
         <div
@@ -202,15 +154,11 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
 }
 
 export function MarketplaceShell({ children }: { children: React.ReactNode }) {
-  const { storefrontTheme, themePreview } = useMarketplace();
+  const pathname = usePathname();
+  const isStorefront = pathname === "/" || pathname === "/about" || pathname.startsWith("/shop/");
 
   return (
-    <div id="storefront-shell" className="mh-shell flex flex-col" data-storefront-theme={storefrontTheme ?? undefined}>
-      {themePreview && storefrontTheme && (
-        <p className="border-b border-[var(--mh-border)] bg-[var(--mh-accent-tint)] px-4 py-2 text-center text-xs font-semibold text-[var(--mh-ink)]">
-          主题预览：{STOREFRONT_THEME_LABELS[storefrontTheme]}
-        </p>
-      )}
+    <div id="storefront-shell" className={`mh-shell flex flex-col${isStorefront ? " mh-storefront" : ""}`}>
       {children}
     </div>
   );

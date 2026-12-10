@@ -1,15 +1,4 @@
-import type { GoodImage, PriceTier, StorefrontTheme, UserRole } from "./types";
-
-export const STOREFRONT_THEME_LABELS: Record<StorefrontTheme, string> = {
-  classic: "纸墨经典风格",
-  exhibition: "展场海报风格",
-  shop: "现代店面风格",
-  riso: "孔版油印风格",
-};
-
-export function isStorefrontTheme(theme: unknown): theme is StorefrontTheme {
-  return typeof theme === "string" && Object.hasOwn(STOREFRONT_THEME_LABELS, theme);
-}
+import type { GoodImage, PriceTier, UserRole } from "./types";
 
 const CURRENCY_PREFIX: Record<string, string> = {
   MYR: "RM ",

@@ -110,7 +110,7 @@ function StorefrontCatalog() {
       {showSpotlight && heroGood && (
         <section aria-label="当季市集主推">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <article className="mh-storefront-feature mh-card mh-card-interactive lg:col-span-2 p-5 sm:p-6 flex flex-col sm:flex-row items-center gap-6">
+            <article className="mh-card mh-card-interactive lg:col-span-2 p-5 sm:p-6 flex flex-col sm:flex-row items-center gap-6">
               <div className="flex-1 space-y-3.5">
                 <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-[var(--mh-radius-control)] text-xs font-medium bg-[var(--mh-subtle)] text-[var(--mh-ink)]">
                   <span className="w-1.5 h-1.5 rounded-full bg-[var(--mh-accent)]" aria-hidden="true" />

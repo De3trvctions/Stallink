@@ -10,13 +10,20 @@ import (
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 )
 
-func TestPlatformAppearanceRejectsAnonymousUpdate(t *testing.T) {
+func TestPlatformAppearanceIsFixed(t *testing.T) {
 	srv := NewHTTP("127.0.0.1:0", "stallink", &service.API{})
-	request := httptest.NewRequest(http.MethodPut, "/api/platform/appearance", strings.NewReader(`{"theme":"exhibition"}`))
+	const endpoint = "/api/platform/appearance"
 	result := httptest.NewRecorder()
-	srv.ServeHTTP(result, request)
-	if result.Code != http.StatusUnauthorized {
-		t.Fatalf("anonymous appearance update returned %d, want 401: %s", result.Code, result.Body)
+	srv.ServeHTTP(result, httptest.NewRequest(http.MethodGet, endpoint, nil))
+	if result.Code != http.StatusOK || strings.TrimSpace(result.Body.String()) != `{"theme":"riso"}` {
+		t.Fatalf("appearance = %d %s, want fixed riso theme", result.Code, result.Body)
+	}
+
+	result = httptest.NewRecorder()
+	update := strings.NewReader(`{"theme":"classic"}`)
+	srv.ServeHTTP(result, httptest.NewRequest(http.MethodPut, endpoint, update))
+	if result.Code != http.StatusNotFound {
+		t.Fatalf("appearance update returned %d, want 404: %s", result.Code, result.Body)
 	}
 }
 

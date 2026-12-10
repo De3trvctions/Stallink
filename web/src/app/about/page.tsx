@@ -3,14 +3,10 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { SafeImg } from "@/components/safe-img";
-import { useMarketplace } from "@/components/marketplace-provider";
 import * as api from "@/lib/api";
-import { STOREFRONT_THEME_LABELS } from "@/lib/format";
 
 export default function AboutPlatformPage() {
-  const { storefrontTheme, themeStatus, themePreview } = useMarketplace();
   const [catalogCount, setCatalogCount] = useState<number | null | undefined>(undefined);
-  const themeLabel = STOREFRONT_THEME_LABELS[storefrontTheme ?? "classic"];
 
   useEffect(() => {
     let active = true;
@@ -26,7 +22,7 @@ export default function AboutPlatformPage() {
 
   return (
     <div className="space-y-6">
-      <section className="mh-storefront-feature mh-card overflow-hidden">
+      <section className="mh-card overflow-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-2 items-stretch">
           <div className="p-6 sm:p-8 space-y-4 flex flex-col justify-center">
             <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-[var(--mh-radius-control)] text-xs font-medium bg-[var(--mh-subtle)] text-[var(--mh-ink)] self-start">
@@ -58,17 +54,11 @@ export default function AboutPlatformPage() {
         </div>
       </section>
 
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" aria-label="平台实时概览">
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-3" aria-label="平台概览">
         <div className="mh-card p-4 space-y-1">
           <div className="text-xs text-[var(--mh-muted)]">公开在售商品</div>
           <div className="mh-tabular text-xl font-bold text-[var(--mh-ink)]">
             {catalogCount === undefined ? "加载中…" : catalogCount === null ? "暂不可用" : `${catalogCount} 件`}
-          </div>
-        </div>
-        <div className="mh-card p-4 space-y-1">
-          <div className="text-xs text-[var(--mh-muted)]">{themePreview ? "预览主题" : "当前主题"}</div>
-          <div className="text-xl font-bold text-[var(--mh-ink)]">
-            {themeStatus === "loading" && !themePreview ? "加载中…" : themeLabel}
           </div>
         </div>
         <div className="mh-card p-4 space-y-1">
@@ -98,9 +88,9 @@ export default function AboutPlatformPage() {
         </article>
         <article className="mh-card p-5 space-y-2">
           <div className="text-xs font-semibold text-[var(--mh-ink)]">平台管理员</div>
-          <h2 className="text-sm font-semibold text-[var(--mh-ink)]">开店、审核与主题配置</h2>
+          <h2 className="text-sm font-semibold text-[var(--mh-ink)]">开店与上架审核</h2>
           <p className="text-xs text-[var(--mh-muted)] leading-relaxed">
-            统一开设创作者店铺与店主账号，审核新上架商品与套餐，并管理公开市集的前台主题风格。
+            统一开设创作者店铺与店主账号，审核新上架的商品和套餐。
           </p>
         </article>
       </section>

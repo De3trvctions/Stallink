@@ -186,7 +186,7 @@ function ShopCatalog({ params }: { params: Promise<{ slug: string }> }) {
 
   return (
     <div className="space-y-5">
-      <section className="mh-storefront-feature mh-card p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
+      <section className="mh-card p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div className="space-y-2 max-w-2xl">
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs font-medium bg-[var(--mh-trust-tint)] text-[var(--mh-trust)]">

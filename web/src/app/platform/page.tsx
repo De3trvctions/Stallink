@@ -6,19 +6,12 @@ import { useMarketplace } from "@/components/marketplace-provider";
 import { SafeImg } from "@/components/safe-img";
 import { useModalFocus } from "@/components/use-modal-focus";
 import * as api from "@/lib/api";
-import { formatDateTime, formatMoney, resolveGoodImage, reviewStatusLabel, roleLabel } from "@/lib/format";
-import type { GoodImage, PlatformAppearance, PlatformShop, PlatformShopGroup, StorefrontTheme } from "@/lib/types";
+import { formatMoney, resolveGoodImage, reviewStatusLabel, roleLabel } from "@/lib/format";
+import type { GoodImage, PlatformShop, PlatformShopGroup } from "@/lib/types";
 
-type TabId = "shops" | "audit" | "appearance";
+type TabId = "shops" | "audit";
 
 const SLUG_REGEX = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
-
-const THEME_OPTIONS: { value: StorefrontTheme; name: string; desc: string }[] = [
-  { value: "classic", name: "现有风格（纸墨经典）", desc: "纸色背景与编辑式排版，适合多创作者作品日常陈列。" },
-  { value: "exhibition", name: "展场海报风格", desc: "展场海报与炭黑深青视觉，凸显活动排期与现场导览感。" },
-  { value: "shop", name: "现代店面风格", desc: "白底浮卡与圆角检索布局，突出商品搜索与快速选品。" },
-  { value: "riso", name: "孔版油印风格", desc: "冷白印纸搭配钴蓝与珊瑚高亮，贴近独立志与同人印刷物。" },
-];
 
 function describeError(err: unknown, fallback = "操作失败，请稍后重试"): string {
   if (err instanceof api.ApiError) {
@@ -105,10 +98,6 @@ export default function PlatformAdminPage() {
   const [togglingAutoApprove, setTogglingAutoApprove] = useState(false);
   const [autoApproveError, setAutoApproveError] = useState<string | null>(null);
 
-  const [appearance, setAppearance] = useState<PlatformAppearance | null>(null);
-  const [theme, setTheme] = useState<StorefrontTheme>("classic");
-  const [appearanceError, setAppearanceError] = useState<string | null>(null);
-
   const [rejectTarget, setRejectTarget] = useState<{
     kind: "good" | "bundle";
     id: string;
@@ -132,13 +121,10 @@ export default function PlatformAdminPage() {
       shopRows: PlatformShop[],
       goodsRows: PlatformShopGroup[],
       autoRes: { enabled: boolean },
-      appRes: PlatformAppearance,
     ) => {
       setShops(shopRows || []);
       setShopGroups(goodsRows || []);
       setAutoApprove(Boolean(autoRes.enabled));
-      setAppearance(appRes);
-      if (appRes.theme) setTheme(appRes.theme);
       setLoadError(null);
     },
     [],
@@ -147,13 +133,12 @@ export default function PlatformAdminPage() {
   const reloadAll = useCallback(async () => {
     setLoadError(null);
     try {
-      const [shopRows, goodsRows, autoRes, appRes] = await Promise.all([
+      const [shopRows, goodsRows, autoRes] = await Promise.all([
         api.fetchPlatformShops(),
         api.fetchPlatformGoods(),
         api.fetchAutoApprove(),
-        api.fetchPlatformAppearance(),
       ]);
-      applyLoadedPayload(shopRows, goodsRows, autoRes, appRes);
+      applyLoadedPayload(shopRows, goodsRows, autoRes);
     } catch (err) {
       const msg = describeError(err, "读取平台治理数据失败");
       setLoadError(msg);
@@ -170,14 +155,13 @@ export default function PlatformAdminPage() {
     let active = true;
     void (async () => {
       try {
-        const [shopRows, goodsRows, autoRes, appRes] = await Promise.all([
+        const [shopRows, goodsRows, autoRes] = await Promise.all([
           api.fetchPlatformShops(),
           api.fetchPlatformGoods(),
           api.fetchAutoApprove(),
-          api.fetchPlatformAppearance(),
         ]);
         if (!active) return;
-        applyLoadedPayload(shopRows, goodsRows, autoRes, appRes);
+        applyLoadedPayload(shopRows, goodsRows, autoRes);
       } catch (err) {
         if (!active) return;
         const msg = describeError(err, "读取平台治理数据失败");
@@ -361,23 +345,6 @@ export default function PlatformAdminPage() {
     }
   }
 
-  async function handleSaveTheme(nextTheme: StorefrontTheme) {
-    setSubmitting(true);
-    setAppearanceError(null);
-    try {
-      const res = await api.updatePlatformAppearance(nextTheme);
-      setAppearance(res);
-      setTheme(res.theme);
-      showToast("平台外观主题配置已保存");
-    } catch (err) {
-      const msg = describeError(err, "保存外观失败");
-      setAppearanceError(msg);
-      showToast(msg);
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   if (loadingUser) {
     return (
       <div className="mh-card p-10 text-center space-y-2 max-w-lg mx-auto">
@@ -466,7 +433,6 @@ export default function PlatformAdminPage() {
     }))
     .filter((sg) => sg.goods.length > 0 || sg.bundles.length > 0);
 
-  const activeThemeMeta = THEME_OPTIONS.find((opt) => opt.value === theme);
   const rejectNoteLength = Array.from(rejectNote).length;
 
   const statusEmptyLabels: Record<typeof statusFilter, string> = {
@@ -543,7 +509,6 @@ export default function PlatformAdminPage() {
         {[
           { id: "shops", label: `店铺管理 (${shops.length})` },
           { id: "audit", label: `上架审核 (${pendingCount})` },
-          { id: "appearance", label: "前台主题" },
         ].map((item) => (
           <button
             key={item.id}
@@ -1066,89 +1031,6 @@ export default function PlatformAdminPage() {
                   ))}
                 </div>
               )}
-            </div>
-          )}
-
-          {tab === "appearance" && (
-            <div className="space-y-4">
-              <div className="mh-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-0.5">
-                  <div className="text-xs text-[var(--mh-muted)]">当前前台主题</div>
-                  <div className="text-sm font-semibold text-[var(--mh-ink)]">
-                    {activeThemeMeta ? activeThemeMeta.name : theme}
-                  </div>
-                </div>
-                {(appearance?.updatedAt || appearance?.updatedBy?.name) && (
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--mh-muted)]">
-                    {appearance.updatedAt && (
-                      <span>
-                        更新时间：
-                        <span className="mh-tabular font-medium text-[var(--mh-ink)]">
-                          {formatDateTime(appearance.updatedAt)}
-                        </span>
-                      </span>
-                    )}
-                    {appearance.updatedBy?.name && (
-                      <span>
-                        操作人：
-                        <span className="font-medium text-[var(--mh-ink)]">{appearance.updatedBy.name}</span>
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {appearanceError && (
-                <div
-                  role="alert"
-                  className="rounded-[var(--mh-radius-inner)] border border-[var(--mh-danger-border)] bg-[var(--mh-danger-tint)] px-4 py-3 text-xs font-medium text-[var(--mh-danger)]"
-                >
-                  {appearanceError}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {THEME_OPTIONS.map((opt) => {
-                  const active = theme === opt.value;
-                  return (
-                    <div key={opt.value} className="mh-card p-4 flex flex-col justify-between gap-4">
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="text-sm font-semibold text-[var(--mh-ink)]">{opt.name}</h3>
-                          {active && (
-                            <span className="px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs bg-[var(--mh-trust-tint)] text-[var(--mh-trust)] font-medium shrink-0">
-                              使用中
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-[var(--mh-muted)] leading-relaxed">{opt.desc}</p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          href={`/?previewTheme=${opt.value}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="mh-btn-secondary mh-focus inline-flex min-h-[36px] items-center px-3.5 text-xs font-medium"
-                        >
-                          预览
-                        </Link>
-                        <button
-                          type="button"
-                          disabled={submitting || active}
-                          onClick={() => void handleSaveTheme(opt.value)}
-                          className={
-                            active
-                              ? "mh-btn-secondary mh-focus px-3.5 min-h-[36px] text-xs opacity-60 cursor-not-allowed"
-                              : "mh-btn-primary mh-focus px-3.5 min-h-[36px] text-xs font-medium cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                          }
-                        >
-                          {active ? "当前主题" : submitting ? "发布中..." : "启用主题"}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
           )}
         </>

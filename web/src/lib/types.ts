@@ -431,14 +431,6 @@ export interface PlatformShopGroup {
   bundles: PlatformBundle[];
 }
 
-export type StorefrontTheme = "classic" | "exhibition" | "shop" | "riso";
-
-export interface PlatformAppearance {
-  theme: StorefrontTheme;
-  updatedAt?: string | null;
-  updatedBy?: { id: string; name: string } | null;
-}
-
 export interface IdResult {
   id: string;
 }

@@ -14,7 +14,6 @@ import type {
   OkResult,
   OrderQuote,
   PayCode,
-  PlatformAppearance,
   PlatformShop,
   PlatformShopGroup,
   PriceTier,
@@ -27,7 +26,6 @@ import type {
   StaffEvent,
   StaffListing,
   StaffOrder,
-  StorefrontTheme,
   UploadedGoodImagesResult,
   User,
 } from "./types";
@@ -117,7 +115,6 @@ export const ERROR_MESSAGES: Record<string, string> = {
   // Platform, Reports & Common
   invalid_review: "拒绝审核必须填写不超过 500 字的原因",
   review_conflict: "审核状态已变更，请刷新列表后重试",
-  invalid_theme: "不支持的主题风格",
   review_switch_unavailable: "自动审核开关服务（Redis）暂不可用",
   invalid_date: "所选日期无效或超出当前营业日",
   invalid_currency: "不支持的导出币种",
@@ -560,7 +557,3 @@ export const reviewPlatformBundle = (
 export const fetchAutoApprove = () => apiRequest<{ enabled: boolean }>("/api/platform/review/auto-approve");
 export const setAutoApprove = (enabled: boolean) =>
   apiRequest<{ enabled: boolean }>("/api/platform/review/auto-approve", { method: "PATCH", body: JSON.stringify({ enabled }) });
-
-export const fetchPlatformAppearance = () => apiRequest<PlatformAppearance>("/api/platform/appearance");
-export const updatePlatformAppearance = (theme: StorefrontTheme) =>
-  apiRequest<PlatformAppearance>("/api/platform/appearance", { method: "PUT", body: JSON.stringify({ theme }) });
