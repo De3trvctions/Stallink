@@ -1,37 +1,35 @@
 "use client";
 
 import React, { useState } from "react";
-import { deterministicFallbackImage } from "@/lib/format";
 
 export interface SafeImgProps extends Omit<React.ImgHTMLAttributes<HTMLImageElement>, "src" | "alt"> {
   src?: string | null;
   alt: string;
   fallbackSrc?: string;
-  fallbackSeed?: string | number;
   fallbackNode?: React.ReactNode;
 }
 
-export function SafeImg({
-  src,
-  alt,
-  fallbackSrc,
-  fallbackSeed,
-  fallbackNode,
-  className,
-  onError,
-  ...rest
-}: SafeImgProps) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+export function SafeImg({ src, alt, fallbackSrc, fallbackNode, className, onError, ...rest }: SafeImgProps) {
+  const [failedSources, setFailedSources] = useState<string[]>([]);
 
-  const trimmedSrc = src?.trim() || "";
-  const computedFallback = fallbackSrc || deterministicFallbackImage(fallbackSeed ?? alt);
-  const hasFailed = !trimmedSrc || failedSrc === trimmedSrc;
+  const primary = src?.trim();
+  const fallback = fallbackSrc?.trim();
+  const primaryAvailable = primary && !failedSources.includes(primary);
 
-  if (hasFailed && fallbackNode !== undefined) {
+  if (!primaryAvailable && fallbackNode !== undefined) {
     return <>{fallbackNode}</>;
   }
 
-  const resolvedSrc = hasFailed ? computedFallback : trimmedSrc;
+  const resolvedSrc = primaryAvailable ? primary : fallback;
+
+  if (!resolvedSrc || failedSources.includes(resolvedSrc)) {
+    const label = primary || fallback ? "图片暂不可用" : "暂无图片";
+    return (
+      <span className={`mh-image-placeholder ${className ?? ""}`} role="img" aria-label={alt ? `${alt}，${label}` : label}>
+        <span>{label}</span>
+      </span>
+    );
+  }
 
   return (
     // eslint-disable-next-line @next/next/no-img-element
@@ -41,9 +39,7 @@ export function SafeImg({
       alt={alt}
       className={className}
       onError={(e) => {
-        if (trimmedSrc && resolvedSrc === trimmedSrc) {
-          setFailedSrc(trimmedSrc);
-        }
+        setFailedSources((previous) => [...previous, resolvedSrc]);
         onError?.(e);
       }}
     />

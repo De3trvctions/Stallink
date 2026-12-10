@@ -1,14 +1,15 @@
-import type { GoodImage, PriceTier, UserRole } from "./types";
+import type { GoodImage, PriceTier, StorefrontTheme, UserRole } from "./types";
 
-export const FALLBACK_GALLERY = [
-  "/images/prod-headphones.jpg",
-  "/images/prod-keyboard.jpg",
-  "/images/prod-kettle.jpg",
-  "/images/prod-lamp.jpg",
-  "/images/prod-pillow.jpg",
-  "/images/prod-bag.jpg",
-  "/images/prod-tea.jpg",
-];
+export const STOREFRONT_THEME_LABELS: Record<StorefrontTheme, string> = {
+  classic: "纸墨经典风格",
+  exhibition: "展场海报风格",
+  shop: "现代店面风格",
+  riso: "孔版油印风格",
+};
+
+export function isStorefrontTheme(theme: unknown): theme is StorefrontTheme {
+  return typeof theme === "string" && Object.hasOwn(STOREFRONT_THEME_LABELS, theme);
+}
 
 const CURRENCY_PREFIX: Record<string, string> = {
   MYR: "RM ",
@@ -30,24 +31,19 @@ export function majorToMinor(amount: string | number): number | null {
   return minor;
 }
 
-export function deterministicFallbackImage(seed: string | number = 0): string {
-  const text = String(seed);
-  let hash = 0;
-  for (let i = 0; i < text.length; i++) {
-    hash = (hash * 31 + text.charCodeAt(i)) | 0;
-  }
-  return FALLBACK_GALLERY[Math.abs(hash) % FALLBACK_GALLERY.length];
-}
-
 export function resolveGoodImage(
   imageURL: string | null | undefined,
   images: GoodImage[] | undefined,
-  seed: string | number = 0,
-): string {
-  if (imageURL && imageURL.trim()) return imageURL;
-  const first = images?.[0]?.url;
-  if (first && first.trim()) return first;
-  return deterministicFallbackImage(seed);
+): string | undefined {
+  return imageURL?.trim() || images?.find((image) => image.url?.trim())?.url.trim();
+}
+
+export function publicShopHref(slug: string, eventId?: string, listingId?: string): string {
+  const path = `/shop/${encodeURIComponent(slug)}`;
+  const params = new URLSearchParams();
+  if (eventId) params.set("event", eventId);
+  if (listingId) params.set("listing", listingId);
+  return params.size ? `${path}?${params}` : path;
 }
 
 export function validatePriceTiers(unitPriceMinor: number, tiers: PriceTier[]): string | null {

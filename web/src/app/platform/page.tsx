@@ -4,9 +4,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useMarketplace } from "@/components/marketplace-provider";
 import { SafeImg } from "@/components/safe-img";
+import { useModalFocus } from "@/components/use-modal-focus";
 import * as api from "@/lib/api";
-import { formatDateTime, resolveGoodImage, reviewStatusLabel, roleLabel } from "@/lib/format";
-import type { PlatformAppearance, PlatformShop, PlatformShopGroup, StorefrontTheme } from "@/lib/types";
+import { formatDateTime, formatMoney, resolveGoodImage, reviewStatusLabel, roleLabel } from "@/lib/format";
+import type { GoodImage, PlatformAppearance, PlatformShop, PlatformShopGroup, StorefrontTheme } from "@/lib/types";
 
 type TabId = "shops" | "audit" | "appearance";
 
@@ -40,6 +41,44 @@ function reviewBadgeStyle(status?: string): React.CSSProperties {
     return { backgroundColor: "var(--mh-danger-tint)", color: "var(--mh-danger)" };
   }
   return { backgroundColor: "var(--mh-warn-tint)", color: "var(--mh-warn)" };
+}
+
+function ReviewDetails({ description, images, name, children }: {
+  description: string;
+  images: GoodImage[];
+  name: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <details className="text-xs text-[var(--mh-ink)]">
+      <summary className="mh-focus min-h-9 w-fit cursor-pointer py-2 font-medium">查看完整资料</summary>
+      <div className="space-y-3 rounded-[var(--mh-radius-control)] bg-[var(--mh-surface)] p-3">
+        <p className="whitespace-pre-wrap break-words">{description || "暂无介绍"}</p>
+        {images.length > 0 ? (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {images.map((image, index) => (
+              <a
+                key={image.id}
+                href={image.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`在新标签页打开 ${name} 的第 ${index + 1} 张图片`}
+                className="mh-focus block rounded-[var(--mh-radius-control)]"
+              >
+                <SafeImg
+                  src={image.url}
+                  alt={`${name}，第 ${index + 1} 张图片`}
+                  loading="lazy"
+                  className="aspect-square w-full rounded-[var(--mh-radius-control)] bg-[var(--mh-subtle)] object-contain"
+                />
+              </a>
+            ))}
+          </div>
+        ) : <p className="text-[var(--mh-muted)]">暂无图片</p>}
+        {children}
+      </div>
+    </details>
+  );
 }
 
 export default function PlatformAdminPage() {
@@ -154,21 +193,15 @@ export default function PlatformAdminPage() {
     };
   }, [loadingUser, user, applyLoadedPayload, showToast]);
 
-  useEffect(() => {
-    if (!rejectTarget && !disableTarget) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key !== "Escape") return;
-      if (rejectTarget && !submitting) {
-        setRejectTarget(null);
-        setRejectError(null);
-      }
-      if (disableTarget && !togglingShopId) {
-        setDisableTarget(null);
-      }
+  const rejectDialog = useModalFocus<HTMLDivElement>(Boolean(rejectTarget), () => {
+    if (!submitting) {
+      setRejectTarget(null);
+      setRejectError(null);
     }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [rejectTarget, disableTarget, submitting, togglingShopId]);
+  });
+  const disableDialog = useModalFocus<HTMLDivElement>(Boolean(disableTarget), () => {
+    if (!togglingShopId) setDisableTarget(null);
+  });
 
   function validateShopForm(): string | null {
     const trimmedName = shopForm.name.trim();
@@ -314,7 +347,7 @@ export default function PlatformAdminPage() {
       setRejectNote("");
       setRejectError(null);
       await reloadAll();
-      showToast(status === "approved" ? "已审核通过并放行上架" : "已退回修改");
+      showToast(status === "approved" ? "审核已通过" : "已退回修改");
     } catch (err) {
       const msg = describeError(err, "审核操作失败");
       if (status === "rejected") {
@@ -356,23 +389,20 @@ export default function PlatformAdminPage() {
 
   if (!user) {
     return (
-      <div className="mh-card p-8 sm:p-10 text-center space-y-4 max-w-lg mx-auto">
-        <h1 className="text-lg font-bold text-[var(--mh-ink)]">请先登录平台管理员账号</h1>
-        <p className="text-xs text-[var(--mh-muted)] leading-relaxed">
-          平台治理后台仅限平台管理员（platform_admin）访问，请使用管理员账号（如演示账号「platform-admin」）登录后再操作。
-        </p>
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+      <div className="mh-card p-8 text-center space-y-4 max-w-md mx-auto">
+        <h1 className="text-xl font-bold text-[var(--mh-ink)]">请登录平台管理员账号</h1>
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
           <Link
             href="/login"
-            className="mh-btn-primary mh-focus inline-flex items-center justify-center px-6 min-h-[44px] text-sm font-semibold"
+            className="mh-btn-primary mh-focus inline-flex items-center justify-center px-5 min-h-[40px] text-sm font-medium"
           >
             前往登录
           </Link>
           <Link
             href="/"
-            className="mh-btn-secondary mh-focus inline-flex items-center justify-center px-5 min-h-[44px] text-sm font-medium"
+            className="mh-btn-secondary mh-focus inline-flex items-center justify-center px-4 min-h-[40px] text-sm font-medium"
           >
-            返回逛市集
+            返回市集
           </Link>
         </div>
       </div>
@@ -381,26 +411,23 @@ export default function PlatformAdminPage() {
 
   if (user.role !== "platform_admin") {
     return (
-      <div className="mh-card p-8 sm:p-10 text-center space-y-4 max-w-lg mx-auto">
-        <div className="inline-flex px-3 py-1 rounded-full text-xs font-medium bg-[var(--mh-warn-tint)] text-[var(--mh-warn)]">
+      <div className="mh-card p-8 text-center space-y-4 max-w-md mx-auto">
+        <div className="inline-flex px-2.5 py-0.5 rounded-[var(--mh-radius-control)] text-xs font-medium bg-[var(--mh-warn-tint)] text-[var(--mh-warn)]">
           当前角色：{roleLabel(user.role)}（{user.loginName}）
         </div>
-        <h1 className="text-lg font-bold text-[var(--mh-ink)]">当前账号无权访问平台治理后台</h1>
-        <p className="text-xs text-[var(--mh-muted)] leading-relaxed">
-          此页面仅限平台管理员（platform_admin）访问。如需切换身份，请前往登录页使用平台管理员账号登录。
-        </p>
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+        <h1 className="text-xl font-bold text-[var(--mh-ink)]">需要平台管理员权限</h1>
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
           <Link
             href="/"
-            className="mh-btn-primary mh-focus inline-flex items-center justify-center px-6 min-h-[44px] text-sm font-semibold"
+            className="mh-btn-primary mh-focus inline-flex items-center justify-center px-5 min-h-[40px] text-sm font-medium"
           >
-            返回逛市集
+            返回市集
           </Link>
           <Link
             href="/login"
-            className="mh-btn-secondary mh-focus inline-flex items-center justify-center px-5 min-h-[44px] text-sm font-medium"
+            className="mh-btn-secondary mh-focus inline-flex items-center justify-center px-4 min-h-[40px] text-sm font-medium"
           >
-            切换账号登录
+            切换账号
           </Link>
         </div>
       </div>
@@ -450,16 +477,13 @@ export default function PlatformAdminPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <div className="text-xs font-semibold text-[var(--mh-accent)]">平台统一治理后台（P 端）</div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-[var(--mh-ink)]">开设店铺、商品与套餐审核及外观设置</h1>
-      </div>
+    <div className="space-y-5">
+      <h1 className="text-xl font-bold text-[var(--mh-ink)]">平台治理</h1>
 
       {loadError && (
         <div
           role="alert"
-          className="rounded-[14px] border border-[var(--mh-danger)]/30 bg-[var(--mh-danger-tint)] p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--mh-danger)]"
+          className="rounded-[var(--mh-radius-card)] border border-[var(--mh-danger-border)] bg-[var(--mh-danger-tint)] p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-[var(--mh-danger)]"
         >
           <span>{loadError}</span>
           <button
@@ -468,31 +492,31 @@ export default function PlatformAdminPage() {
               setLoadingData(true);
               void reloadAll();
             }}
-            className="mh-btn-secondary mh-focus px-4 min-h-[40px] text-xs font-semibold text-[var(--mh-ink)] cursor-pointer shrink-0"
+            className="mh-btn-secondary mh-focus px-4 min-h-[36px] text-xs font-medium text-[var(--mh-ink)] cursor-pointer shrink-0"
           >
-            重新加载
+            重试
           </button>
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="mh-card p-5 space-y-1">
-          <div className="text-xs text-[var(--mh-muted)]">已开设店铺数</div>
-          <div className="mh-tabular text-2xl font-bold text-[var(--mh-ink)]">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="mh-card p-4 space-y-1">
+          <div className="text-xs text-[var(--mh-muted)]">已开设店铺</div>
+          <div className="mh-tabular text-xl font-bold text-[var(--mh-ink)]">
             {loadingData ? "—" : `${shops.length} 家`}
           </div>
         </div>
-        <div className="mh-card p-5 space-y-1">
-          <div className="text-xs text-[var(--mh-muted)]">待审核商品 / 套餐</div>
-          <div className="mh-tabular text-2xl font-bold text-[var(--mh-accent)]">
+        <div className="mh-card p-4 space-y-1">
+          <div className="text-xs text-[var(--mh-muted)]">待审核项目</div>
+          <div className="mh-tabular text-xl font-bold text-[var(--mh-accent-text)]">
             {loadingData ? "—" : `${pendingCount} 项`}
           </div>
         </div>
-        <div className="mh-card p-5 space-y-2">
+        <div className="mh-card p-4 space-y-2">
           <div className="flex items-center justify-between gap-3">
             <div className="space-y-1 min-w-0">
-              <div className="text-xs text-[var(--mh-muted)]">自动过审开关（Redis）</div>
-              <div className="text-sm font-bold text-[var(--mh-ink)]">
+              <div className="text-xs text-[var(--mh-muted)]">自动过审</div>
+              <div className="text-sm font-semibold text-[var(--mh-ink)]">
                 {loadingData ? "读取中..." : autoApprove ? "自动放行" : "人工审核"}
               </div>
             </div>
@@ -500,8 +524,8 @@ export default function PlatformAdminPage() {
               type="button"
               disabled={loadingData || togglingAutoApprove}
               onClick={() => void handleToggleAutoApprove()}
-              className={`mh-focus px-4 min-h-[40px] rounded-full text-xs font-semibold shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
-                autoApprove ? "bg-[var(--mh-trust)] text-white" : "bg-[var(--mh-subtle)] text-[var(--mh-ink)]"
+              className={`mh-focus px-3.5 min-h-[36px] rounded-[var(--mh-radius-inner)] text-xs font-medium transition-colors duration-[250ms] ease-out shrink-0 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                autoApprove ? "bg-[var(--mh-trust)] text-[#ffffff]" : "bg-[var(--mh-subtle)] text-[var(--mh-ink)]"
               }`}
             >
               {togglingAutoApprove ? "切换中..." : autoApprove ? "已开启" : "已关闭"}
@@ -515,20 +539,21 @@ export default function PlatformAdminPage() {
         </div>
       </div>
 
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+      <div className="flex flex-wrap items-center gap-1.5">
         {[
-          { id: "shops", label: `店铺开设与管理 (${shops.length})` },
-          { id: "audit", label: `上架审核队列 (${pendingCount})` },
-          { id: "appearance", label: "平台主题外观" },
+          { id: "shops", label: `店铺管理 (${shops.length})` },
+          { id: "audit", label: `上架审核 (${pendingCount})` },
+          { id: "appearance", label: "前台主题" },
         ].map((item) => (
           <button
             key={item.id}
             type="button"
+            aria-pressed={tab === item.id}
             onClick={() => setTab(item.id as TabId)}
-            className={`mh-focus min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap cursor-pointer shrink-0 ${
+            className={`mh-focus min-h-[36px] px-3.5 rounded-[var(--mh-radius-inner)] text-sm font-medium whitespace-nowrap transition-colors duration-[250ms] ease-out cursor-pointer shrink-0 ${
               tab === item.id
-                ? "bg-[var(--mh-ink)] text-white"
-                : "bg-[var(--mh-surface)] border border-[var(--mh-border)] text-[var(--mh-muted)] hover:text-[var(--mh-ink)]"
+                ? "bg-[var(--mh-ink)] text-[#ffffff] font-semibold"
+                : "bg-[var(--mh-surface)] border border-[var(--mh-border)] text-[var(--mh-muted)] hover:text-[var(--mh-ink)] hover:border-[var(--mh-border-hover)]"
             }`}
           >
             {item.label}
@@ -537,26 +562,26 @@ export default function PlatformAdminPage() {
       </div>
 
       {loadingData ? (
-        <div className="mh-card p-10 text-center text-sm text-[var(--mh-muted)]">正在加载平台治理数据...</div>
+        <div className="mh-card p-10 text-center text-sm text-[var(--mh-muted)]">加载中...</div>
       ) : (
         <>
           {tab === "shops" && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-              <form noValidate onSubmit={(e) => void handleCreateShop(e)} className="mh-card p-5 space-y-3">
-                <h2 className="text-base font-bold text-[var(--mh-ink)]">为创作者开设新店铺</h2>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+              <form noValidate onSubmit={(e) => void handleCreateShop(e)} className="mh-card p-4 space-y-3">
+                <h2 className="text-sm font-semibold text-[var(--mh-ink)]">开设新店铺</h2>
 
                 {shopFormError && (
                   <div
                     role="alert"
-                    className="rounded-[10px] border border-[var(--mh-danger)]/30 bg-[var(--mh-danger-tint)] px-3 py-2.5 text-xs text-[var(--mh-danger)] leading-relaxed"
+                    className="rounded-[var(--mh-radius-inner)] border border-[var(--mh-danger-border)] bg-[var(--mh-danger-tint)] px-3 py-2.5 text-xs text-[var(--mh-danger)] leading-relaxed"
                   >
                     {shopFormError}
                   </div>
                 )}
 
                 <div className="space-y-1">
-                  <label htmlFor="shop-name" className="block text-xs font-medium text-[var(--mh-ink)]">
-                    店铺名称（1–80 字）
+                  <label htmlFor="shop-name" className="block text-xs font-medium text-[var(--mh-muted)]">
+                    店铺名称
                   </label>
                   <input
                     id="shop-name"
@@ -568,13 +593,13 @@ export default function PlatformAdminPage() {
                       setShopFormError(null);
                       setShopForm({ ...shopForm, name: e.target.value });
                     }}
-                    className="mh-focus w-full min-h-[42px] px-3 rounded-[10px] border border-[var(--mh-border)] text-sm"
+                    className="mh-focus w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="shop-slug" className="block text-xs font-medium text-[var(--mh-ink)]">
-                    专属链接标识（3–40 位）
+                  <label htmlFor="shop-slug" className="block text-xs font-medium text-[var(--mh-muted)]">
+                    店铺标识（Slug）
                   </label>
                   <input
                     id="shop-slug"
@@ -587,12 +612,12 @@ export default function PlatformAdminPage() {
                       setShopFormError(null);
                       setShopForm({ ...shopForm, slug: e.target.value.toLowerCase() });
                     }}
-                    className="mh-focus w-full min-h-[42px] px-3 rounded-[10px] border border-[var(--mh-border)] text-sm"
+                    className="mh-focus w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="shop-notice" className="block text-xs font-medium text-[var(--mh-ink)]">
+                  <label htmlFor="shop-notice" className="block text-xs font-medium text-[var(--mh-muted)]">
                     店铺公告（选填）
                   </label>
                   <textarea
@@ -605,34 +630,34 @@ export default function PlatformAdminPage() {
                       setShopFormError(null);
                       setShopForm({ ...shopForm, notice: e.target.value });
                     }}
-                    className="mh-focus w-full p-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
+                    className="mh-focus w-full p-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
                   />
                 </div>
 
-                <div className="pt-1 text-xs font-semibold text-[var(--mh-muted)]">首位店主管理员账号</div>
+                <div className="pt-1 text-xs font-semibold text-[var(--mh-ink)]">店主账号</div>
 
                 <div className="space-y-1">
-                  <label htmlFor="shop-admin-login" className="block text-xs font-medium text-[var(--mh-ink)]">
-                    店主登录名（3–32 位，不可含空格）
+                  <label htmlFor="shop-admin-login" className="block text-xs font-medium text-[var(--mh-muted)]">
+                    登录名
                   </label>
                   <input
                     id="shop-admin-login"
                     required
                     minLength={3}
                     maxLength={32}
-                    placeholder="如：muxi-admin"
+                    placeholder="3–32 位，无空格"
                     value={shopForm.adminLogin}
                     onChange={(e) => {
                       setShopFormError(null);
                       setShopForm({ ...shopForm, adminLogin: e.target.value });
                     }}
-                    className="mh-focus w-full min-h-[42px] px-3 rounded-[10px] border border-[var(--mh-border)] text-sm"
+                    className="mh-focus w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="shop-admin-password" className="block text-xs font-medium text-[var(--mh-ink)]">
-                    初始密码（8–72 字节）
+                  <label htmlFor="shop-admin-password" className="block text-xs font-medium text-[var(--mh-muted)]">
+                    初始密码
                   </label>
                   <input
                     id="shop-admin-password"
@@ -640,45 +665,49 @@ export default function PlatformAdminPage() {
                     minLength={8}
                     maxLength={72}
                     type="password"
-                    placeholder="至少 8 位字符"
+                    placeholder="至少 8 位"
                     value={shopForm.adminPassword}
                     onChange={(e) => {
                       setShopFormError(null);
                       setShopForm({ ...shopForm, adminPassword: e.target.value });
                     }}
-                    className="mh-focus w-full min-h-[42px] px-3 rounded-[10px] border border-[var(--mh-border)] text-sm"
+                    className="mh-focus w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="mh-btn-primary mh-focus w-full min-h-[44px] text-xs font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="mh-btn-primary mh-focus w-full min-h-[40px] text-sm font-medium cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  {submitting ? "创建中..." : "创建店铺与店主账号"}
+                  {submitting ? "创建中..." : "创建店铺"}
                 </button>
               </form>
 
               <div className="lg:col-span-2 space-y-3 min-w-0">
                 <div className="mh-card p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="text-xs font-medium text-[var(--mh-muted)] shrink-0">
-                    共 <span className="mh-tabular font-semibold text-[var(--mh-ink)]">{shops.length}</span> 家店铺
-                    {normalizedShopSearch ? ` · 匹配 ${filteredShops.length} 家` : ""}
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--mh-muted)] shrink-0">
+                    <span>
+                      共 <span className="mh-tabular font-semibold text-[var(--mh-ink)]">{shops.length}</span> 家店铺
+                    </span>
+                    {normalizedShopSearch && (
+                      <span className="mh-tabular">匹配 {filteredShops.length} 家</span>
+                    )}
                   </div>
                   <input
                     type="search"
                     value={shopSearch}
                     onChange={(e) => setShopSearch(e.target.value)}
-                    placeholder="搜索店铺名称、slug 或公告"
-                    aria-label="搜索店铺名称、slug 或公告"
-                    className="mh-focus w-full sm:w-64 min-h-[40px] px-3 rounded-[10px] bg-[var(--mh-subtle)] border border-transparent text-xs text-[var(--mh-ink)] placeholder:text-[var(--mh-muted)] focus:bg-[var(--mh-surface)] focus:border-[var(--mh-border)]"
+                    placeholder="搜索店铺名称、标识或公告"
+                    aria-label="搜索店铺名称、标识或公告"
+                    className="mh-focus w-full sm:w-64 h-9 px-3 rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] border border-transparent text-xs text-[var(--mh-ink)] placeholder:text-[var(--mh-muted)] focus:bg-[var(--mh-surface)] focus:border-[var(--mh-border-strong)]"
                   />
                 </div>
 
                 {shopActionNotice && (
                   <div
                     role="status"
-                    className="rounded-[12px] border border-[var(--mh-trust)]/30 bg-[var(--mh-trust-tint)] px-4 py-3 text-xs font-medium text-[var(--mh-trust)]"
+                    className="rounded-[var(--mh-radius-inner)] border border-[var(--mh-trust-border)] bg-[var(--mh-trust-tint)] px-4 py-3 text-xs font-medium text-[var(--mh-trust)]"
                   >
                     {shopActionNotice}
                   </div>
@@ -687,7 +716,7 @@ export default function PlatformAdminPage() {
                 {shopActionError && (
                   <div
                     role="alert"
-                    className="rounded-[12px] border border-[var(--mh-danger)]/30 bg-[var(--mh-danger-tint)] px-4 py-3 text-xs font-medium text-[var(--mh-danger)]"
+                    className="rounded-[var(--mh-radius-inner)] border border-[var(--mh-danger-border)] bg-[var(--mh-danger-tint)] px-4 py-3 text-xs font-medium text-[var(--mh-danger)]"
                   >
                     {shopActionError}
                   </div>
@@ -696,21 +725,16 @@ export default function PlatformAdminPage() {
                 {filteredShops.length === 0 ? (
                   <div className="mh-card p-8 text-center space-y-2">
                     <div className="text-sm font-semibold text-[var(--mh-ink)]">
-                      {shops.length === 0 ? "暂无已开设的店铺" : "未找到匹配的店铺"}
+                      {shops.length === 0 ? "暂无店铺" : "无匹配店铺"}
                     </div>
-                    <p className="text-xs text-[var(--mh-muted)]">
-                      {shops.length === 0
-                        ? "请在左侧填写店铺与首位店主管理员信息后创建首个创作者店铺。"
-                        : "请更换关键词或清空搜索条件查看全部店铺。"}
-                    </p>
                     {normalizedShopSearch && (
                       <div className="pt-1">
                         <button
                           type="button"
                           onClick={() => setShopSearch("")}
-                          className="mh-btn-secondary mh-focus px-4 min-h-[40px] text-xs font-medium cursor-pointer"
+                          className="mh-btn-secondary mh-focus px-4 min-h-[36px] text-xs font-medium cursor-pointer"
                         >
-                          清空搜索条件
+                          清除搜索
                         </button>
                       </div>
                     )}
@@ -725,35 +749,36 @@ export default function PlatformAdminPage() {
                       >
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-sm text-[var(--mh-ink)] break-words">{s.name}</span>
+                            <span className="font-semibold text-sm text-[var(--mh-ink)] break-words">{s.name}</span>
                             <span
-                              className="px-2.5 py-0.5 rounded-full text-[11px] font-medium shrink-0"
+                              className="px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs font-medium shrink-0"
                               style={{
                                 backgroundColor: s.isEnabled ? "var(--mh-trust-tint)" : "var(--mh-danger-tint)",
                                 color: s.isEnabled ? "var(--mh-trust)" : "var(--mh-danger)",
                               }}
                             >
-                              {s.isEnabled ? "公开中" : "已停用"}
+                              {s.isEnabled ? "营业中" : "已停用"}
                             </span>
                           </div>
-                          <div className="text-xs text-[var(--mh-muted)] break-words">
-                            /shop/{s.slug} {s.notice ? `· ${s.notice}` : ""}
+                          <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-[var(--mh-muted)] break-words">
+                            <span>/shop/{s.slug}</span>
+                            {s.notice && <span>{s.notice}</span>}
                           </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
                           <Link
                             href={`/shop/${encodeURIComponent(s.slug)}`}
-                            className="mh-btn-secondary mh-focus px-4 min-h-[40px] text-xs font-medium inline-flex items-center justify-center"
+                            className="mh-btn-secondary mh-focus px-3.5 min-h-[36px] text-xs font-medium inline-flex items-center justify-center"
                           >
-                            进店查看
+                            查看店铺
                           </Link>
                           <button
                             type="button"
                             disabled={isToggling}
                             onClick={() => handleToggleShopClick(s)}
-                            className="mh-btn-secondary mh-focus px-4 min-h-[40px] text-xs font-medium cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                            className="mh-btn-secondary mh-focus px-3.5 min-h-[36px] text-xs font-medium cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                           >
-                            {isToggling ? "处理中..." : s.isEnabled ? "停用店铺" : "启用店铺"}
+                            {isToggling ? "处理中..." : s.isEnabled ? "停用" : "启用"}
                           </button>
                         </div>
                       </div>
@@ -766,8 +791,8 @@ export default function PlatformAdminPage() {
 
           {tab === "audit" && (
             <div className="space-y-4">
-              <div className="mh-card p-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap gap-2">
+              <div className="mh-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-1.5">
                   {[
                     { id: "pending", label: "待审核" },
                     { id: "all", label: "全部" },
@@ -778,9 +803,9 @@ export default function PlatformAdminPage() {
                       key={st.id}
                       type="button"
                       onClick={() => setStatusFilter(st.id as typeof statusFilter)}
-                      className={`mh-focus px-4 min-h-[40px] rounded-full text-xs font-medium cursor-pointer ${
+                      className={`mh-focus px-3.5 min-h-[36px] rounded-[var(--mh-radius-inner)] text-xs font-medium transition-colors duration-[250ms] ease-out cursor-pointer ${
                         statusFilter === st.id
-                          ? "bg-[var(--mh-ink)] text-white"
+                          ? "bg-[var(--mh-ink)] text-[#ffffff]"
                           : "bg-[var(--mh-subtle)] text-[var(--mh-muted)] hover:text-[var(--mh-ink)]"
                       }`}
                     >
@@ -788,7 +813,7 @@ export default function PlatformAdminPage() {
                     </button>
                   ))}
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-1.5">
                   {[
                     { id: "all", label: "全部类型" },
                     { id: "good", label: "仅商品" },
@@ -798,9 +823,9 @@ export default function PlatformAdminPage() {
                       key={kd.id}
                       type="button"
                       onClick={() => setKindFilter(kd.id as typeof kindFilter)}
-                      className={`mh-focus px-4 min-h-[40px] rounded-full text-xs font-medium cursor-pointer ${
+                      className={`mh-focus px-3.5 min-h-[36px] rounded-[var(--mh-radius-inner)] text-xs font-medium transition-colors duration-[250ms] ease-out cursor-pointer ${
                         kindFilter === kd.id
-                          ? "bg-[var(--mh-accent)] text-white"
+                          ? "bg-[var(--mh-accent)] text-[#ffffff]"
                           : "bg-[var(--mh-subtle)] text-[var(--mh-muted)] hover:text-[var(--mh-ink)]"
                       }`}
                     >
@@ -813,7 +838,7 @@ export default function PlatformAdminPage() {
               {auditError && (
                 <div
                   role="alert"
-                  className="rounded-[12px] border border-[var(--mh-danger)]/30 bg-[var(--mh-danger-tint)] px-4 py-3 text-xs font-medium text-[var(--mh-danger)]"
+                  className="rounded-[var(--mh-radius-inner)] border border-[var(--mh-danger-border)] bg-[var(--mh-danger-tint)] px-4 py-3 text-xs font-medium text-[var(--mh-danger)]"
                 >
                   {auditError}
                 </div>
@@ -822,11 +847,8 @@ export default function PlatformAdminPage() {
               {filteredGroups.length === 0 ? (
                 <div className="mh-card p-8 text-center space-y-3">
                   <div className="text-sm font-semibold text-[var(--mh-ink)]">
-                    当前筛选条件下暂无{statusEmptyLabels[statusFilter]}记录
+                    暂无{statusEmptyLabels[statusFilter]}记录
                   </div>
-                  <p className="text-xs text-[var(--mh-muted)]">
-                    可切换审核状态或类型筛选查看其他商家的商品与套餐记录。
-                  </p>
                   {(statusFilter !== "all" || kindFilter !== "all") && (
                     <div>
                       <button
@@ -835,9 +857,9 @@ export default function PlatformAdminPage() {
                           setStatusFilter("all");
                           setKindFilter("all");
                         }}
-                        className="mh-btn-secondary mh-focus px-4 min-h-[40px] text-xs font-medium cursor-pointer"
+                        className="mh-btn-secondary mh-focus px-4 min-h-[36px] text-xs font-medium cursor-pointer"
                       >
-                        查看全部记录
+                        查看全部
                       </button>
                     </div>
                   )}
@@ -845,45 +867,64 @@ export default function PlatformAdminPage() {
               ) : (
                 <div className="space-y-4">
                   {filteredGroups.map((sg) => (
-                    <div key={sg.shopId} className="mh-card p-5 space-y-3">
+                    <div key={sg.shopId} className="mh-card p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--mh-border)] pb-2.5">
-                        <span className="font-bold text-sm text-[var(--mh-ink)] break-words">{sg.shopName}</span>
+                        <span className="font-semibold text-sm text-[var(--mh-ink)] break-words">{sg.shopName}</span>
                         <span className="text-xs text-[var(--mh-muted)]">/shop/{sg.shopSlug}</span>
                       </div>
 
                       {sg.goods.map((g) => (
                         <div
                           key={`good-${g.id}`}
-                          className="rounded-[12px] bg-[var(--mh-subtle)] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          className="rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] p-3 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
                         >
-                          <div className="flex items-start sm:items-center gap-3 min-w-0">
+                          <div className="flex items-start gap-3 min-w-0 flex-1">
                             <SafeImg
-                              src={resolveGoodImage(g.imageURL, g.images, g.id)}
+                              src={resolveGoodImage(g.imageURL, g.images)}
                               alt={g.name}
-                              fallbackSeed={g.id || g.name}
-                              className="w-14 h-14 rounded-[10px] object-cover bg-white shrink-0 border border-[var(--mh-border)]"
+                              className="w-14 h-14 rounded-[var(--mh-radius-control)] object-cover bg-[var(--mh-surface)] shrink-0 border border-[var(--mh-border)]"
                             />
-                            <div className="min-w-0 space-y-1">
+                            <div className="min-w-0 flex-1 space-y-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-bold text-sm text-[var(--mh-ink)] break-words">{g.name}</span>
+                                <span className="font-semibold text-sm text-[var(--mh-ink)] break-words">{g.name}</span>
                                 <span
-                                  className="px-2.5 py-0.5 rounded-full text-[11px] font-medium shrink-0"
+                                  className="px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs font-medium shrink-0"
                                   style={reviewBadgeStyle(g.reviewStatus)}
                                 >
                                   {reviewStatusLabel(g.reviewStatus)}
                                 </span>
                               </div>
-                              <div className="text-xs text-[var(--mh-muted)] break-words">
-                                总库存 <span className="mh-tabular">{g.totalStock}</span>
-                                {g.listings.length > 0
-                                  ? ` · ${g.listings.map((l) => `${l.eventName} ${l.priceLabel}`).join(" / ")}`
-                                  : ""}
+                              <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-[var(--mh-muted)] break-words">
+                                <span>库存 <span className="mh-tabular">{g.totalStock}</span></span>
+                                {g.listings.length > 0 && (
+                                  <span>{g.listings.map((l) => `${l.eventName} ${l.priceLabel}`).join(" / ")}</span>
+                                )}
                               </div>
                               {g.reviewStatus === "rejected" && g.reviewNote && (
-                                <div className="text-xs text-[var(--mh-danger)] bg-white/80 border border-[var(--mh-danger)]/20 rounded-[8px] px-2.5 py-1.5 break-words">
+                                <div className="text-xs text-[var(--mh-danger)] bg-[var(--mh-surface)] border border-[var(--mh-danger-border)] rounded-[var(--mh-radius-control)] px-2.5 py-1.5 break-words">
                                   拒绝原因：{g.reviewNote}
                                 </div>
                               )}
+                              <ReviewDetails description={g.description} images={g.images} name={g.name}>
+                                {g.listings.length > 0 && (
+                                  <ul className="space-y-2 border-t border-[var(--mh-border)] pt-2">
+                                    {g.listings.map((listing) => (
+                                      <li key={listing.listingId} className="break-words">
+                                        <div className="flex flex-wrap gap-x-2.5">
+                                          <span>{listing.eventName}</span>
+                                          <span className="mh-tabular">{listing.priceLabel}</span>
+                                          <span>{listing.isListed ? "已上架" : "未上架"}</span>
+                                        </div>
+                                        {listing.priceTiers.map((tier) => (
+                                          <div key={tier.quantity} className="text-[var(--mh-muted)]">
+                                            {tier.quantity} 件合计 {formatMoney(listing.currency, tier.totalPriceMinor)}
+                                          </div>
+                                        ))}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </ReviewDetails>
                             </div>
                           </div>
                           {g.reviewStatus === "pending" && (
@@ -892,7 +933,7 @@ export default function PlatformAdminPage() {
                                 type="button"
                                 disabled={submitting}
                                 onClick={() => void handleReview("good", g.id, g.revision, "approved")}
-                                className="mh-btn-primary mh-focus px-4 min-h-[40px] text-xs font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                                className="mh-btn-primary mh-focus px-3.5 min-h-[36px] text-xs font-medium cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                               >
                                 通过
                               </button>
@@ -905,7 +946,7 @@ export default function PlatformAdminPage() {
                                   setAuditError(null);
                                   setRejectTarget({ kind: "good", id: g.id, name: g.name, revision: g.revision });
                                 }}
-                                className="mh-btn-secondary mh-focus px-4 min-h-[40px] text-xs font-medium cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                                className="mh-btn-secondary mh-focus px-3.5 min-h-[36px] text-xs font-medium cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                               >
                                 拒绝
                               </button>
@@ -914,74 +955,113 @@ export default function PlatformAdminPage() {
                         </div>
                       ))}
 
-                      {sg.bundles.map((b) => (
-                        <div
-                          key={`bundle-${b.bundleId}`}
-                          className="rounded-[12px] bg-[var(--mh-subtle)] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                        >
-                          <div className="flex items-start sm:items-center gap-3 min-w-0">
-                            <SafeImg
-                              src={resolveGoodImage(b.imageURL, b.images, b.bundleId)}
-                              alt={b.name}
-                              fallbackSeed={b.bundleId || b.name}
-                              className="w-14 h-14 rounded-[10px] object-cover bg-white shrink-0 border border-[var(--mh-border)]"
-                            />
-                            <div className="space-y-1 min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="px-2 py-0.5 rounded-full text-[11px] bg-[var(--mh-accent-tint)] text-[var(--mh-accent)] font-medium shrink-0">
-                                  套餐
-                                </span>
-                                <span className="font-bold text-sm text-[var(--mh-ink)] break-words">{b.name}</span>
-                                <span
-                                  className="px-2.5 py-0.5 rounded-full text-[11px] font-medium shrink-0"
-                                  style={reviewBadgeStyle(b.reviewStatus)}
-                                >
-                                  {reviewStatusLabel(b.reviewStatus)}
-                                </span>
-                              </div>
-                              <div className="text-xs text-[var(--mh-muted)] break-words">
-                                {b.eventName} · {b.priceLabel} · 含{" "}
-                                {b.components.map((c) => `${c.name}×${c.quantity}`).join("、")}
-                              </div>
-                              {b.reviewStatus === "rejected" && b.reviewNote && (
-                                <div className="text-xs text-[var(--mh-danger)] bg-white/80 border border-[var(--mh-danger)]/20 rounded-[8px] px-2.5 py-1.5 break-words">
-                                  拒绝原因：{b.reviewNote}
+                      {sg.bundles.map((b) => {
+                        const blockers = b.components.filter((component) =>
+                          component.isListed === false || (component.reviewStatus && component.reviewStatus !== "approved"),
+                        );
+                        const blocked = b.components.length === 0 || blockers.length > 0;
+                        const blockerId = `bundle-review-blockers-${b.bundleListingId}`;
+                        return (
+                          <div
+                            key={`bundle-${b.bundleListingId}`}
+                            className="rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] p-3 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                          >
+                            <div className="flex items-start gap-3 min-w-0 flex-1">
+                              <SafeImg
+                                src={resolveGoodImage(b.imageURL, b.images)}
+                                alt={b.name}
+                                className="w-14 h-14 rounded-[var(--mh-radius-control)] object-cover bg-[var(--mh-surface)] shrink-0 border border-[var(--mh-border)]"
+                              />
+                              <div className="space-y-1 min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs bg-[var(--mh-accent-tint)] text-[var(--mh-accent-text)] font-medium shrink-0">
+                                    套餐
+                                  </span>
+                                  <span className="font-semibold text-sm text-[var(--mh-ink)] break-words">{b.name}</span>
+                                  <span
+                                    className="px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs font-medium shrink-0"
+                                    style={reviewBadgeStyle(b.reviewStatus)}
+                                  >
+                                    {reviewStatusLabel(b.reviewStatus)}
+                                  </span>
                                 </div>
-                              )}
+                                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-[var(--mh-muted)] break-words">
+                                  <span>{b.eventName}</span>
+                                  <span className="mh-tabular">{b.priceLabel}</span>
+                                  <span>含 {b.components.map((c) => `${c.name}×${c.quantity}`).join("、")}</span>
+                                </div>
+                                {b.reviewStatus === "rejected" && b.reviewNote && (
+                                  <div className="text-xs text-[var(--mh-danger)] bg-[var(--mh-surface)] border border-[var(--mh-danger-border)] rounded-[var(--mh-radius-control)] px-2.5 py-1.5 break-words">
+                                    拒绝原因：{b.reviewNote}
+                                  </div>
+                                )}
+                                {b.reviewStatus === "pending" && blocked && (
+                                  <div id={blockerId} className="space-y-1 rounded-[var(--mh-radius-control)] bg-[var(--mh-surface)] p-2 text-xs text-[var(--mh-danger)]">
+                                    <p className="font-medium">
+                                      {b.components.length === 0 ? "套餐未包含商品，无法通过。" : "以下商品尚未满足条件："}
+                                    </p>
+                                    <ul className="space-y-1">
+                                      {blockers.map((component) => (
+                                        <li key={component.goodId || component.name} className="break-words">
+                                          {component.name}（{[
+                                            component.reviewStatus && component.reviewStatus !== "approved"
+                                              ? reviewStatusLabel(component.reviewStatus)
+                                              : "",
+                                            component.isListed === false ? "本场未上架" : "",
+                                          ].filter(Boolean).join(" / ")}）
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </div>
+                                )}
+                                <ReviewDetails description={b.description} images={b.images} name={b.name}>
+                                  <ul className="space-y-1">
+                                    {b.components.map((component) => (
+                                      <li key={component.goodId || component.name} className="break-words">
+                                        {component.name} × {component.quantity}
+                                        {component.reviewStatus && `（${reviewStatusLabel(component.reviewStatus)}`}
+                                        {component.isListed !== undefined && `${component.reviewStatus ? " / " : "（"}${component.isListed ? "已上架" : "未上架"}`}
+                                        {(component.reviewStatus || component.isListed !== undefined) && "）"}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </ReviewDetails>
+                              </div>
                             </div>
+                            {b.reviewStatus === "pending" && (
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={submitting || blocked}
+                                  aria-describedby={blocked ? blockerId : undefined}
+                                  onClick={() => void handleReview("bundle", b.bundleId, b.revision, "approved")}
+                                  className="mh-btn-primary mh-focus px-3.5 min-h-[36px] text-xs font-medium cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                                >
+                                  通过
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={submitting}
+                                  onClick={() => {
+                                    setRejectNote("");
+                                    setRejectError(null);
+                                    setAuditError(null);
+                                    setRejectTarget({
+                                      kind: "bundle",
+                                      id: b.bundleId,
+                                      name: b.name,
+                                      revision: b.revision,
+                                    });
+                                  }}
+                                  className="mh-btn-secondary mh-focus px-3.5 min-h-[36px] text-xs font-medium cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                                >
+                                  拒绝
+                                </button>
+                              </div>
+                            )}
                           </div>
-                          {b.reviewStatus === "pending" && (
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                onClick={() => void handleReview("bundle", b.bundleId, b.revision, "approved")}
-                                className="mh-btn-primary mh-focus px-4 min-h-[40px] text-xs font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                              >
-                                通过
-                              </button>
-                              <button
-                                type="button"
-                                disabled={submitting}
-                                onClick={() => {
-                                  setRejectNote("");
-                                  setRejectError(null);
-                                  setAuditError(null);
-                                  setRejectTarget({
-                                    kind: "bundle",
-                                    id: b.bundleId,
-                                    name: b.name,
-                                    revision: b.revision,
-                                  });
-                                }}
-                                className="mh-btn-secondary mh-focus px-4 min-h-[40px] text-xs font-medium cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                              >
-                                拒绝
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ))}
                 </div>
@@ -991,10 +1071,10 @@ export default function PlatformAdminPage() {
 
           {tab === "appearance" && (
             <div className="space-y-4">
-              <div className="mh-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="text-xs text-[var(--mh-muted)]">当前全站展示主题</div>
-                  <div className="text-sm font-bold text-[var(--mh-ink)]">
+              <div className="mh-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="text-xs text-[var(--mh-muted)]">当前前台主题</div>
+                  <div className="text-sm font-semibold text-[var(--mh-ink)]">
                     {activeThemeMeta ? activeThemeMeta.name : theme}
                   </div>
                 </div>
@@ -1002,7 +1082,7 @@ export default function PlatformAdminPage() {
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--mh-muted)]">
                     {appearance.updatedAt && (
                       <span>
-                        最近发布时间：
+                        更新时间：
                         <span className="mh-tabular font-medium text-[var(--mh-ink)]">
                           {formatDateTime(appearance.updatedAt)}
                         </span>
@@ -1010,7 +1090,7 @@ export default function PlatformAdminPage() {
                     )}
                     {appearance.updatedBy?.name && (
                       <span>
-                        发布管理员：
+                        操作人：
                         <span className="font-medium text-[var(--mh-ink)]">{appearance.updatedBy.name}</span>
                       </span>
                     )}
@@ -1021,40 +1101,50 @@ export default function PlatformAdminPage() {
               {appearanceError && (
                 <div
                   role="alert"
-                  className="rounded-[12px] border border-[var(--mh-danger)]/30 bg-[var(--mh-danger-tint)] px-4 py-3 text-xs font-medium text-[var(--mh-danger)]"
+                  className="rounded-[var(--mh-radius-inner)] border border-[var(--mh-danger-border)] bg-[var(--mh-danger-tint)] px-4 py-3 text-xs font-medium text-[var(--mh-danger)]"
                 >
                   {appearanceError}
                 </div>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {THEME_OPTIONS.map((opt) => {
                   const active = theme === opt.value;
                   return (
-                    <div key={opt.value} className="mh-card p-5 flex flex-col justify-between gap-4">
+                    <div key={opt.value} className="mh-card p-4 flex flex-col justify-between gap-4">
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
-                          <h3 className="text-base font-bold text-[var(--mh-ink)]">{opt.name}</h3>
+                          <h3 className="text-sm font-semibold text-[var(--mh-ink)]">{opt.name}</h3>
                           {active && (
-                            <span className="px-2.5 py-0.5 rounded-full text-xs bg-[var(--mh-trust-tint)] text-[var(--mh-trust)] font-medium shrink-0">
-                              当前启用
+                            <span className="px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs bg-[var(--mh-trust-tint)] text-[var(--mh-trust)] font-medium shrink-0">
+                              使用中
                             </span>
                           )}
                         </div>
                         <p className="text-xs text-[var(--mh-muted)] leading-relaxed">{opt.desc}</p>
                       </div>
-                      <button
-                        type="button"
-                        disabled={submitting || active}
-                        onClick={() => void handleSaveTheme(opt.value)}
-                        className={
-                          active
-                            ? "mh-btn-secondary mh-focus px-4 min-h-[42px] text-xs opacity-60 cursor-not-allowed"
-                            : "mh-btn-primary mh-focus px-4 min-h-[42px] text-xs font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-                        }
-                      >
-                        {active ? "当前正在使用" : submitting ? "发布中..." : "切换并发布该主题"}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/?previewTheme=${opt.value}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="mh-btn-secondary mh-focus inline-flex min-h-[36px] items-center px-3.5 text-xs font-medium"
+                        >
+                          预览
+                        </Link>
+                        <button
+                          type="button"
+                          disabled={submitting || active}
+                          onClick={() => void handleSaveTheme(opt.value)}
+                          className={
+                            active
+                              ? "mh-btn-secondary mh-focus px-3.5 min-h-[36px] text-xs opacity-60 cursor-not-allowed"
+                              : "mh-btn-primary mh-focus px-3.5 min-h-[36px] text-xs font-medium cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                          }
+                        >
+                          {active ? "当前主题" : submitting ? "发布中..." : "启用主题"}
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -1066,7 +1156,7 @@ export default function PlatformAdminPage() {
 
       {rejectTarget && (
         <div
-          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#1c2024]/40 flex items-center justify-center p-4"
           onClick={() => {
             if (!submitting) {
               setRejectTarget(null);
@@ -1075,25 +1165,26 @@ export default function PlatformAdminPage() {
           }}
         >
           <div
+            ref={rejectDialog}
             role="dialog"
             aria-modal="true"
             aria-labelledby="reject-modal-title"
             onClick={(e) => e.stopPropagation()}
-            className="mh-card p-6 w-full max-w-md space-y-4"
+            className="mh-card p-5 w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain space-y-4"
           >
             <div className="space-y-1">
-              <h3 id="reject-modal-title" className="text-base font-bold text-[var(--mh-ink)]">
-                填写拒绝原因
+              <h3 id="reject-modal-title" className="text-sm font-semibold text-[var(--mh-ink)]">
+                拒绝原因
               </h3>
               <p className="text-xs text-[var(--mh-muted)] break-words">
-                目标{rejectTarget.kind === "bundle" ? "套餐" : "商品"}：{rejectTarget.name}
+                {rejectTarget.kind === "bundle" ? "套餐" : "商品"}：{rejectTarget.name}
               </p>
             </div>
 
             {rejectError && (
               <div
                 role="alert"
-                className="rounded-[10px] border border-[var(--mh-danger)]/30 bg-[var(--mh-danger-tint)] px-3 py-2 text-xs text-[var(--mh-danger)] leading-relaxed"
+                className="rounded-[var(--mh-radius-inner)] border border-[var(--mh-danger-border)] bg-[var(--mh-danger-tint)] px-3 py-2 text-xs text-[var(--mh-danger)] leading-relaxed"
               >
                 {rejectError}
               </div>
@@ -1108,12 +1199,12 @@ export default function PlatformAdminPage() {
                   setRejectNote(e.target.value);
                   setRejectError(null);
                 }}
-                placeholder="请说明需调整的内容（必填，不超过 500 字，将展示给商家）"
+                placeholder="填写需调整的内容（将展示给商家）"
                 aria-label="拒绝原因"
-                className="mh-focus w-full p-3 rounded-[10px] border border-[var(--mh-border)] text-sm"
+                data-modal-autofocus
+                className="mh-focus w-full p-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm"
               />
-              <div className="flex items-center justify-between text-[11px] text-[var(--mh-muted)]">
-                <span>支持按 Esc 或点击遮罩关闭</span>
+              <div className="flex justify-end text-xs text-[var(--mh-muted)]">
                 <span className="mh-tabular">{rejectNoteLength} / 500</span>
               </div>
             </div>
@@ -1126,7 +1217,7 @@ export default function PlatformAdminPage() {
                   setRejectTarget(null);
                   setRejectError(null);
                 }}
-                className="mh-btn-secondary mh-focus px-4 min-h-[40px] text-xs font-medium cursor-pointer disabled:opacity-60"
+                className="mh-btn-secondary mh-focus px-4 min-h-[38px] text-xs font-medium cursor-pointer disabled:opacity-60"
               >
                 取消
               </button>
@@ -1142,7 +1233,7 @@ export default function PlatformAdminPage() {
                     rejectNote,
                   )
                 }
-                className="mh-btn-primary mh-focus px-4 min-h-[40px] text-xs font-semibold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                className="mh-btn-primary mh-focus px-4 min-h-[38px] text-xs font-medium cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {submitting ? "提交中..." : "确认拒绝"}
               </button>
@@ -1153,30 +1244,31 @@ export default function PlatformAdminPage() {
 
       {disableTarget && (
         <div
-          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#1c2024]/40 flex items-center justify-center p-4"
           onClick={() => {
             if (!togglingShopId) setDisableTarget(null);
           }}
         >
           <div
+            ref={disableDialog}
             role="dialog"
             aria-modal="true"
             aria-labelledby="disable-shop-modal-title"
             onClick={(e) => e.stopPropagation()}
-            className="mh-card p-6 w-full max-w-md space-y-4"
+            className="mh-card p-5 w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain space-y-4"
           >
-            <h3 id="disable-shop-modal-title" className="text-base font-bold text-[var(--mh-ink)]">
-              确认停用店铺「{disableTarget.name}」？
+            <h3 id="disable-shop-modal-title" className="text-sm font-semibold text-[var(--mh-ink)]">
+              停用店铺「{disableTarget.name}」？
             </h3>
             <p className="text-xs text-[var(--mh-muted)] leading-relaxed break-words">
-              停用后，前台店铺页面（/shop/{disableTarget.slug}）将立即下线不可公开访问，且该店铺下所有店主管理员与销售员的当前登录会话将被立即吊销。
+              停用后，/shop/{disableTarget.slug} 将不可访问，且该店铺所有账号会话将立即失效。
             </p>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 disabled={togglingShopId === disableTarget.id}
                 onClick={() => setDisableTarget(null)}
-                className="mh-btn-secondary mh-focus px-4 min-h-[40px] text-xs font-medium cursor-pointer disabled:opacity-60"
+                className="mh-btn-secondary mh-focus px-4 min-h-[38px] text-xs font-medium cursor-pointer disabled:opacity-60"
               >
                 取消
               </button>
@@ -1184,7 +1276,7 @@ export default function PlatformAdminPage() {
                 type="button"
                 disabled={togglingShopId === disableTarget.id}
                 onClick={() => void executeToggleShop(disableTarget, false)}
-                className="mh-focus px-4 min-h-[40px] rounded-full text-xs font-semibold bg-[var(--mh-danger)] text-white cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                className="mh-focus px-4 min-h-[38px] rounded-[var(--mh-radius-inner)] text-xs font-medium bg-[var(--mh-danger-solid)] text-[#ffffff] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {togglingShopId === disableTarget.id ? "停用中..." : "确认停用"}
               </button>

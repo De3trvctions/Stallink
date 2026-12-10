@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ProductDrawer } from "@/components/product-drawer";
 import { SafeImg } from "@/components/safe-img";
-import { useMarketplace } from "@/components/marketplace-provider";
+import { pushCatalogQuery } from "@/components/site-header";
 import * as api from "@/lib/api";
-import { formatMoney, resolveGoodImage } from "@/lib/format";
+import { formatMoney, publicShopHref, resolveGoodImage } from "@/lib/format";
 import type { PublicGood } from "@/lib/types";
 
 interface CatalogState {
@@ -16,8 +17,15 @@ interface CatalogState {
 }
 
 export default function StorefrontHomePage() {
-  const { searchQuery, setSearchQuery } = useMarketplace();
-  const [debouncedQuery, setDebouncedQuery] = useState(() => searchQuery.trim());
+  return (
+    <Suspense fallback={<p role="status" className="text-sm text-[var(--mh-muted)]">正在加载商品目录…</p>}>
+      <StorefrontCatalog />
+    </Suspense>
+  );
+}
+
+function StorefrontCatalog() {
+  const searchQuery = (useSearchParams().get("q") ?? "").trim();
   const [activeShopSlug, setActiveShopSlug] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("default");
   const [reloadNonce, setReloadNonce] = useState<number>(0);
@@ -28,17 +36,7 @@ export default function StorefrontHomePage() {
   });
   const [selectedGood, setSelectedGood] = useState<PublicGood | null>(null);
 
-  useEffect(() => {
-    const trimmed = searchQuery.trim();
-    if (trimmed === debouncedQuery) return;
-    const delay = trimmed === "" ? 0 : 250;
-    const timer = setTimeout(() => {
-      setDebouncedQuery(trimmed);
-    }, delay);
-    return () => clearTimeout(timer);
-  }, [searchQuery, debouncedQuery]);
-
-  const requestKey = `${debouncedQuery}\u0000${sortBy}\u0000${reloadNonce}`;
+  const requestKey = `${searchQuery}\u0000${sortBy}\u0000${reloadNonce}`;
   const loading = catalogState.key !== requestKey;
   const goods = catalogState.goods;
   const loadError = catalogState.key === requestKey ? catalogState.error : "";
@@ -46,7 +44,7 @@ export default function StorefrontHomePage() {
   useEffect(() => {
     let cancelled = false;
     void api
-      .fetchPublicCatalog(debouncedQuery, sortBy)
+      .fetchPublicCatalog(searchQuery, sortBy)
       .then((res) => {
         if (cancelled) return;
         setCatalogState({
@@ -55,18 +53,18 @@ export default function StorefrontHomePage() {
           error: "",
         });
       })
-      .catch((err) => {
+      .catch(() => {
         if (cancelled) return;
         setCatalogState({
           key: requestKey,
           goods: [],
-          error: err instanceof Error ? err.message : "目录加载失败",
+          error: "暂时无法加载商品目录",
         });
       });
     return () => {
       cancelled = true;
     };
-  }, [debouncedQuery, sortBy, requestKey]);
+  }, [searchQuery, sortBy, requestKey]);
 
   const shopOptions = useMemo(() => {
     const map = new Map<string, { slug: string; name: string; count: number }>();
@@ -100,7 +98,7 @@ export default function StorefrontHomePage() {
     !loading &&
     !loadError &&
     effectiveShopSlug === "all" &&
-    debouncedQuery === "" &&
+    searchQuery === "" &&
     sortBy === "default" &&
     visibleGoods.length >= 2;
   const heroGood = visibleGoods[0];
@@ -108,48 +106,50 @@ export default function StorefrontHomePage() {
 
   return (
     <div className="space-y-6">
+      {!showSpotlight && <h1 className="sr-only">逛市集</h1>}
       {showSpotlight && heroGood && (
         <section aria-label="当季市集主推">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <article className="mh-card mh-card-interactive lg:col-span-2 p-5 sm:p-7 flex flex-col sm:flex-row items-center gap-6">
-              <div className="flex-1 space-y-4">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-[var(--mh-subtle)] text-[var(--mh-ink)]">
+            <article className="mh-storefront-feature mh-card mh-card-interactive lg:col-span-2 p-5 sm:p-6 flex flex-col sm:flex-row items-center gap-6">
+              <div className="flex-1 space-y-3.5">
+                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-[var(--mh-radius-control)] text-xs font-medium bg-[var(--mh-subtle)] text-[var(--mh-ink)]">
                   <span className="w-1.5 h-1.5 rounded-full bg-[var(--mh-accent)]" aria-hidden="true" />
-                  <span>本季展会精选 · {heroGood.eventName}</span>
+                  <span>{heroGood.eventName}</span>
                 </div>
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--mh-ink)] leading-snug">
-                  发现独立创作者摊位，一站逛遍线下市集热款
+                <h1 className="text-xl font-bold tracking-tight text-[var(--mh-ink)] leading-snug">
+                  发现创作者摊位与线下市集热款
                 </h1>
-                <p className="text-sm text-[var(--mh-muted)] leading-relaxed line-clamp-2">
-                  {heroGood.description ||
-                    `来自「${heroGood.shopName || "认证摊位"}」的在售精选好物，支持实时库存核验与阶梯优惠报价。`}
-                </p>
-                <div className="flex flex-wrap items-center gap-3 pt-1">
+                {heroGood.description && (
+                  <p className="text-sm text-[var(--mh-muted)] leading-relaxed line-clamp-2">
+                    {heroGood.description}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
                   <button
                     type="button"
                     onClick={() => setSelectedGood(heroGood)}
-                    className="mh-btn-primary mh-focus min-h-[44px] px-5 text-sm font-semibold cursor-pointer"
+                    className="mh-btn-primary mh-focus min-h-[40px] px-4 text-sm font-medium cursor-pointer"
                   >
-                    查看详情 · {heroGood.priceLabel || formatMoney(heroGood.currency, heroGood.unitPriceMinor)}
+                    查看详情（{heroGood.priceLabel || formatMoney(heroGood.currency, heroGood.unitPriceMinor)}）
                   </button>
                   <Link
                     href="/about"
-                    className="mh-btn-secondary mh-focus min-h-[44px] px-4 text-sm font-medium inline-flex items-center"
+                    className="mh-btn-secondary mh-focus min-h-[40px] px-4 text-sm font-medium inline-flex items-center"
                   >
-                    了解平台机制
+                    了解平台
                   </Link>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedGood(heroGood)}
-                className="mh-focus w-full sm:w-[240px] md:w-[270px] aspect-square rounded-[12px] overflow-hidden bg-[var(--mh-subtle)] shrink-0 cursor-pointer"
+                aria-label={`查看${heroGood.name}详情`}
+                className="mh-focus w-full sm:w-[220px] md:w-[250px] aspect-square rounded-[var(--mh-radius-inner)] overflow-hidden bg-[var(--mh-subtle)] shrink-0 cursor-pointer"
               >
                 <SafeImg
-                  src={resolveGoodImage(heroGood.imageURL, heroGood.images, heroGood.goodId || heroGood.name)}
+                  src={resolveGoodImage(heroGood.imageURL, heroGood.images)}
                   alt={heroGood.name}
-                  fallbackSeed={heroGood.goodId || heroGood.name}
-                  className="mh-prod-img w-full h-full object-cover"
+                  className="w-full h-full object-cover"
                 />
               </button>
             </article>
@@ -158,45 +158,41 @@ export default function StorefrontHomePage() {
               <div className="mh-card p-5 flex flex-col justify-between gap-4">
                 <div className="space-y-3">
                   <div className="flex items-center justify-between text-xs text-[var(--mh-muted)]">
-                    <span className="font-semibold text-[var(--mh-ink)]">创作者摊位直达</span>
-                    <span className="mh-tabular">{shopOptions.length} 家认证店铺</span>
+                    <span className="font-semibold text-[var(--mh-ink)]">创作者摊位</span>
+                    <span className="mh-tabular">{shopOptions.length} 家店铺</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setSelectedGood(secondaryGood)}
-                    className="mh-focus w-full aspect-[16/10] rounded-[10px] overflow-hidden bg-[var(--mh-subtle)] block cursor-pointer"
+                    aria-label={`查看${secondaryGood.name}详情`}
+                    className="mh-focus w-full aspect-[16/10] rounded-[var(--mh-radius-inner)] overflow-hidden bg-[var(--mh-subtle)] block cursor-pointer"
                   >
                     <SafeImg
-                      src={resolveGoodImage(
-                        secondaryGood.imageURL,
-                        secondaryGood.images,
-                        secondaryGood.goodId || secondaryGood.name,
-                      )}
+                      src={resolveGoodImage(secondaryGood.imageURL, secondaryGood.images)}
                       alt={secondaryGood.name}
-                      fallbackSeed={secondaryGood.goodId || secondaryGood.name}
-                      className="mh-prod-img w-full h-full object-cover"
+                      className="w-full h-full object-cover"
                     />
                   </button>
                   <div className="space-y-1">
                     <div className="text-sm font-semibold text-[var(--mh-ink)] line-clamp-1">{secondaryGood.name}</div>
                     <div className="flex items-center justify-between text-xs text-[var(--mh-muted)]">
                       <span>{secondaryGood.shopName || "创作者摊位"}</span>
-                      <span className="mh-tabular font-semibold text-[var(--mh-accent)]">
+                      <span className="mh-tabular font-semibold text-[var(--mh-accent-text)]">
                         {secondaryGood.priceLabel || formatMoney(secondaryGood.currency, secondaryGood.unitPriceMinor)}
                       </span>
                     </div>
                   </div>
                 </div>
-                <div className="pt-2 border-t border-[var(--mh-border)] flex items-center justify-between text-xs">
-                  <Link href="/onboard" className="mh-focus font-semibold text-[var(--mh-accent)] hover:underline">
-                    创作者开摊入驻 →
+                <div className="pt-2.5 border-t border-[var(--mh-border)] flex items-center justify-between text-xs">
+                  <Link href="/onboard" className="mh-focus font-medium text-[var(--mh-accent-text)] hover:underline">
+                    创作者入驻
                   </Link>
                   {secondaryGood.shopSlug ? (
                     <Link
-                      href={`/shop/${encodeURIComponent(secondaryGood.shopSlug)}`}
+                      href={publicShopHref(secondaryGood.shopSlug, secondaryGood.eventId, secondaryGood.listingId)}
                       className="mh-focus font-medium text-[var(--mh-ink)] hover:underline"
                     >
-                      进店逛逛
+                      进店查看
                     </Link>
                   ) : null}
                 </div>
@@ -207,13 +203,14 @@ export default function StorefrontHomePage() {
       )}
 
       <section aria-label="市集商品筛选与排序" className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 md:pb-0 min-w-0 max-w-full">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 md:pb-0 min-w-0 max-w-full">
           <button
             type="button"
             onClick={() => setActiveShopSlug("all")}
-            className={`mh-focus min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+            aria-pressed={effectiveShopSlug === "all"}
+            className={`mh-focus min-h-[36px] px-3.5 rounded-[var(--mh-radius-inner)] text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-[250ms] ease-out ${
               effectiveShopSlug === "all"
-                ? "bg-[var(--mh-ink)] text-[#FFFFFF]"
+                ? "bg-[var(--mh-ink)] text-[#ffffff]"
                 : "bg-[var(--mh-surface)] text-[var(--mh-muted)] border border-[var(--mh-border)] hover:text-[var(--mh-ink)]"
             }`}
           >
@@ -226,9 +223,10 @@ export default function StorefrontHomePage() {
                 key={shop.slug}
                 type="button"
                 onClick={() => setActiveShopSlug(shop.slug)}
-                className={`mh-focus min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                aria-pressed={active}
+                className={`mh-focus min-h-[36px] px-3.5 rounded-[var(--mh-radius-inner)] text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors duration-[250ms] ease-out ${
                   active
-                    ? "bg-[var(--mh-ink)] text-[#FFFFFF]"
+                    ? "bg-[var(--mh-ink)] text-[#ffffff]"
                     : "bg-[var(--mh-surface)] text-[var(--mh-muted)] border border-[var(--mh-border)] hover:text-[var(--mh-ink)]"
                 }`}
               >
@@ -238,18 +236,19 @@ export default function StorefrontHomePage() {
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 md:shrink-0 max-w-full">
+        <div className="flex flex-wrap items-center gap-1 md:shrink-0 max-w-full">
           {[
             { id: "default", label: "默认排期" },
             { id: "newest", label: "最新上架" },
-            { id: "price_asc", label: "价格从低到高" },
-            { id: "price_desc", label: "价格从高到低" },
+            { id: "price_asc", label: "价格升序" },
+            { id: "price_desc", label: "价格降序" },
           ].map((s) => (
             <button
               key={s.id}
               type="button"
               onClick={() => setSortBy(s.id)}
-              className={`mh-focus min-h-[38px] px-3 rounded-full text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
+              aria-pressed={sortBy === s.id}
+              className={`mh-focus min-h-[34px] px-3 rounded-[var(--mh-radius-inner)] text-xs font-medium whitespace-nowrap cursor-pointer transition-colors duration-[250ms] ease-out ${
                 sortBy === s.id
                   ? "bg-[var(--mh-subtle)] text-[var(--mh-ink)] font-semibold"
                   : "text-[var(--mh-muted)] hover:text-[var(--mh-ink)]"
@@ -263,15 +262,15 @@ export default function StorefrontHomePage() {
 
       <section aria-label="在售市集商品列表" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base sm:text-lg font-bold text-[var(--mh-ink)]">
-            {debouncedQuery
-              ? `搜索“${debouncedQuery}”的精选商品`
+          <h2 className="text-sm font-semibold text-[var(--mh-ink)]">
+            {searchQuery
+              ? `搜索“${searchQuery}”`
               : effectiveShopSlug === "all"
-                ? "在售好物图录"
-                : `${shopOptions.find((s) => s.slug === effectiveShopSlug)?.name ?? "店铺"}在售好物`}
+                ? "在售商品"
+                : `${shopOptions.find((s) => s.slug === effectiveShopSlug)?.name ?? "店铺"}在售商品`}
           </h2>
           <span className="mh-tabular text-xs text-[var(--mh-muted)]">
-            {loading ? "正在更新目录..." : `共 ${visibleGoods.length} 件公开在售作品`}
+            {loading ? "加载中..." : `共 ${visibleGoods.length} 件`}
           </span>
         </div>
 
@@ -279,15 +278,15 @@ export default function StorefrontHomePage() {
           <div className="space-y-4" aria-busy="true" aria-label="正在加载公开商品目录">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {Array.from({ length: 8 }).map((_, idx) => (
-                <div key={idx} className="mh-card overflow-hidden animate-pulse">
+                <div key={idx} className="mh-card overflow-hidden">
                   <div className="aspect-[4/3] bg-[var(--mh-subtle)]" />
                   <div className="p-4 space-y-2.5">
-                    <div className="h-3 w-1/2 rounded bg-[var(--mh-subtle)]" />
-                    <div className="h-4 w-4/5 rounded bg-[var(--mh-subtle)]" />
-                    <div className="h-4 w-2/3 rounded bg-[var(--mh-subtle)]" />
-                    <div className="pt-2 border-t border-[var(--mh-border)]/70 flex items-center justify-between">
-                      <div className="h-5 w-16 rounded bg-[var(--mh-subtle)]" />
-                      <div className="h-8 w-16 rounded-full bg-[var(--mh-subtle)]" />
+                    <div className="h-3 w-1/2 rounded-[var(--mh-radius-control)] bg-[var(--mh-subtle)]" />
+                    <div className="h-4 w-4/5 rounded-[var(--mh-radius-control)] bg-[var(--mh-subtle)]" />
+                    <div className="h-4 w-2/3 rounded-[var(--mh-radius-control)] bg-[var(--mh-subtle)]" />
+                    <div className="pt-2 border-t border-[var(--mh-border)] flex items-center justify-between">
+                      <div className="h-5 w-16 rounded-[var(--mh-radius-control)] bg-[var(--mh-subtle)]" />
+                      <div className="h-8 w-16 rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)]" />
                     </div>
                   </div>
                 </div>
@@ -295,31 +294,29 @@ export default function StorefrontHomePage() {
             </div>
           </div>
         ) : loadError ? (
-          <div className="mh-card p-10 text-center space-y-3">
+          <div className="mh-card p-8 text-center space-y-3">
             <p className="text-sm font-medium text-[var(--mh-danger)]">{loadError}</p>
-            <p className="text-xs text-[var(--mh-muted)]">请确认后端服务已启动且网络连接正常。</p>
             <button
               type="button"
               onClick={() => setReloadNonce((n) => n + 1)}
-              className="mh-btn-secondary mh-focus px-5 min-h-[40px] text-xs font-medium cursor-pointer"
+              className="mh-btn-secondary mh-focus px-4 min-h-[38px] text-xs font-medium cursor-pointer"
             >
-              重新加载目录
+              重新加载
             </button>
           </div>
         ) : visibleGoods.length === 0 ? (
-          <div className="mh-card p-10 text-center space-y-3">
-            <p className="text-sm font-medium text-[var(--mh-ink)]">暂无符合条件的公开在售商品</p>
-            <p className="text-xs text-[var(--mh-muted)]">可以尝试更换关键词、切换摊位或重置排序条件。</p>
+          <div className="mh-card p-8 text-center space-y-3">
+            <p className="text-sm font-medium text-[var(--mh-ink)]">暂无匹配商品</p>
             <button
               type="button"
               onClick={() => {
                 setActiveShopSlug("all");
-                setSearchQuery("");
+                pushCatalogQuery("");
                 setSortBy("default");
               }}
-              className="mh-btn-secondary mh-focus px-4 min-h-[40px] text-xs font-medium cursor-pointer"
+              className="mh-btn-secondary mh-focus px-4 min-h-[38px] text-xs font-medium cursor-pointer"
             >
-              重置筛选条件
+              重置筛选
             </button>
           </div>
         ) : (
@@ -329,16 +326,16 @@ export default function StorefrontHomePage() {
                 <button
                   type="button"
                   onClick={() => setSelectedGood(good)}
+                  aria-label={`查看${good.name}详情`}
                   className="mh-focus aspect-[4/3] bg-[var(--mh-subtle)] overflow-hidden text-left cursor-pointer relative"
                 >
                   <SafeImg
-                    src={resolveGoodImage(good.imageURL, good.images, good.goodId || good.name)}
+                    src={resolveGoodImage(good.imageURL, good.images)}
                     alt={good.name}
-                    fallbackSeed={good.goodId || good.name}
-                    className="mh-prod-img w-full h-full object-cover"
+                    className="w-full h-full object-cover"
                   />
                   {good.soldOut && (
-                    <span className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-black/75 text-white">
+                    <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs font-medium bg-[#1c2024]/80 text-[#ffffff]">
                       售罄
                     </span>
                   )}
@@ -348,45 +345,45 @@ export default function StorefrontHomePage() {
                     <div className="flex items-center justify-between gap-2 text-xs text-[var(--mh-muted)]">
                       {good.shopSlug ? (
                         <Link
-                          href={`/shop/${encodeURIComponent(good.shopSlug)}`}
+                          href={publicShopHref(good.shopSlug, good.eventId, good.listingId)}
                           className="mh-focus hover:text-[var(--mh-ink)] truncate"
                         >
                           {good.shopName || good.shopSlug}
                         </Link>
                       ) : (
-                        <span className="truncate">{good.shopName || "认证摊位"}</span>
+                        <span className="truncate">{good.shopName || "创作者摊位"}</span>
                       )}
                       <span className="shrink-0 truncate max-w-[120px]">{good.eventName}</span>
                     </div>
                     <button
                       type="button"
                       onClick={() => setSelectedGood(good)}
-                      className="mh-focus text-left text-sm font-semibold text-[var(--mh-ink)] leading-snug line-clamp-2 hover:text-[var(--mh-accent)] cursor-pointer"
+                      className="mh-focus text-left text-sm font-semibold text-[var(--mh-ink)] leading-snug line-clamp-2 hover:text-[var(--mh-accent-text)] transition-colors duration-[250ms] ease-out cursor-pointer"
                     >
                       {good.name}
                     </button>
                     {good.priceTiers && good.priceTiers.length > 0 && (
-                      <div className="text-[11px] font-medium text-[var(--mh-trust)]">
-                        含 {good.priceTiers.length} 档多件阶梯优惠
+                      <div className="text-xs font-medium text-[var(--mh-trust)]">
+                        含 {good.priceTiers.length} 档阶梯优惠
                       </div>
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-[var(--mh-border)]/70">
+                  <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-[var(--mh-border)]">
                     <div>
-                      <div className="mh-tabular text-base font-bold text-[var(--mh-accent)]">
+                      <div className="mh-tabular text-sm font-bold text-[var(--mh-accent-text)]">
                         {good.priceLabel || formatMoney(good.currency, good.unitPriceMinor)}
                       </div>
-                      <div className="mh-tabular text-[11px] text-[var(--mh-muted)]">
-                        {good.soldOut ? "暂时无货" : `剩 ${good.remaining} 件`}
+                      <div className="mh-tabular text-xs text-[var(--mh-muted)]">
+                        {good.soldOut ? "无货" : `剩 ${good.remaining} 件`}
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setSelectedGood(good)}
-                      className="mh-btn-secondary mh-focus min-h-[38px] px-3.5 text-xs font-medium cursor-pointer shrink-0"
+                      className="mh-btn-secondary mh-focus min-h-[34px] px-3 text-xs font-medium cursor-pointer shrink-0"
                     >
-                      看详情
+                      详情
                     </button>
                   </div>
                 </div>

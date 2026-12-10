@@ -4,6 +4,8 @@
 
 当前架构采用 **原 Go 后端（`server/`，Kratos + PostgreSQL + Redis + Nacos）** + **新版 Next.js 16 现代市集前端（`web/`，`.mh-shell` 视觉体系）**。
 
+本机已有环境时，请先读[本地运行手册](docs/README-LOCAL-RUNTIME.md)，核对正在使用的数据库并复用 Nacos 和 Google Drive 配置。
+
 ---
 
 ## 目录结构
@@ -133,7 +135,7 @@ make compose
 
 > 如果本机已有运行中的 Postgres / Redis / Nacos 容器占用上述端口，可以：
 > - 直接修改 `.env` 中的 `POSTGRES_PORT` / `REDIS_PORT` / `NACOS_PORT`（并同步调整 `STALLINK_DATABASE_SOURCE` 及 `server/configs/local/stallink.yaml`），或者
-> - 跳过 `make compose` 直接复用本机已有容器，建好 `stallink` 库后执行一次 `make nacos-publish`。
+> - 跳过 `make compose`，直接按[本地运行手册](docs/README-LOCAL-RUNTIME.md)复用已有容器和已发布配置。
 
 ### 2. 加载环境变量
 
@@ -141,7 +143,7 @@ make compose
 set -a && source .env && set +a
 ```
 
-> 如修改过 `server/configs/nacos/stallink.yaml` 或复用已有 Nacos 容器，请重新发布一次配置：
+> 如果 Nacos 中缺少目标配置，或确认需要应用模板上的改动，再发布配置：
 > ```bash
 > make nacos-publish
 > # 或通过 Compose 重新执行发布任务：

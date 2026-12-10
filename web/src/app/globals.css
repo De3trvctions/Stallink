@@ -2,21 +2,78 @@
 @source "../";
 
 .mh-shell {
-  --mh-bg: #F7F8FA;
-  --mh-surface: #FFFFFF;
-  --mh-subtle: #EFF2F5;
-  --mh-border: #E2E6EC;
-  --mh-ink: #0F1419;
-  --mh-muted: #536471;
-  --mh-accent: #E04318;
-  --mh-accent-hover: #C53711;
-  --mh-accent-tint: rgba(224, 67, 24, 0.08);
-  --mh-trust: #0D7A5F;
-  --mh-trust-tint: rgba(13, 122, 95, 0.09);
-  --mh-warn: #B45309;
-  --mh-warn-tint: rgba(180, 83, 9, 0.10);
-  --mh-danger: #DC2626;
-  --mh-danger-tint: rgba(220, 38, 38, 0.09);
+  /* Radix UI Colors — Light Mode (Slate, Tomato, Jade, Amber, Red) */
+  --radix-slate-1: #fcfcfd;
+  --radix-slate-2: #f9f9fb;
+  --radix-slate-3: #f0f0f3;
+  --radix-slate-4: #e8e8ec;
+  --radix-slate-5: #e0e1e6;
+  --radix-slate-6: #d9d9e0;
+  --radix-slate-7: #cdced6;
+  --radix-slate-8: #b9bbc6;
+  --radix-slate-9: #8b8d98;
+  --radix-slate-11: #60646c;
+  --radix-slate-12: #1c2024;
+
+  --radix-tomato-3: #feebe7;
+  --radix-tomato-6: #f9c6bc;
+  --radix-tomato-9: #e54d2e;
+  --radix-tomato-10: #dd4425;
+  --radix-tomato-11: #d13415;
+
+  --radix-jade-3: #e6f7ed;
+  --radix-jade-6: #b4dfc4;
+  --radix-jade-9: #29a383;
+  --radix-jade-11: #208368;
+
+  --radix-amber-3: #fff7c2;
+  --radix-amber-6: #f3d673;
+  --radix-amber-11: #ab6400;
+
+  --radix-red-3: #feebec;
+  --radix-red-6: #f9c6c6;
+  --radix-red-9: #e5484d;
+  --radix-red-11: #ce2c31;
+
+  /* Semantic Tokens mapped per Radix 1-12 scale usage */
+  --mh-bg: var(--radix-slate-2);
+  --mh-surface: #ffffff;
+  --mh-subtle: var(--radix-slate-3);
+  --mh-subtle-hover: var(--radix-slate-4);
+  --mh-subtle-active: var(--radix-slate-5);
+  --mh-border: var(--radix-slate-6);
+  --mh-border-strong: var(--radix-slate-7);
+  --mh-border-hover: var(--radix-slate-8);
+  --mh-ink: var(--radix-slate-12);
+  --mh-muted: var(--radix-slate-11);
+
+  --mh-accent: var(--radix-tomato-9);
+  --mh-accent-hover: var(--radix-tomato-10);
+  --mh-accent-text: var(--radix-tomato-11);
+  --mh-accent-tint: var(--radix-tomato-3);
+  --mh-accent-border: var(--radix-tomato-6);
+  --mh-on-accent: #ffffff;
+
+  --mh-trust: var(--radix-jade-11);
+  --mh-trust-solid: var(--radix-jade-9);
+  --mh-trust-tint: var(--radix-jade-3);
+  --mh-trust-border: var(--radix-jade-6);
+
+  --mh-warn: var(--radix-amber-11);
+  --mh-warn-tint: var(--radix-amber-3);
+  --mh-warn-border: var(--radix-amber-6);
+
+  --mh-danger: var(--radix-red-11);
+  --mh-danger-solid: var(--radix-red-9);
+  --mh-danger-tint: var(--radix-red-3);
+  --mh-danger-border: var(--radix-red-6);
+
+  /* Concentric radii & hairline border */
+  --mh-radius-card: 12px;
+  --mh-radius-inner: 8px;
+  --mh-radius-control: 6px;
+  --mh-transition: 250ms ease-out;
+
   background-color: var(--mh-bg);
   color: var(--mh-ink);
   font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
@@ -32,10 +89,39 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background-color: #F7F8FA;
-  color: #0F1419;
+  background-color: #f9f9fb;
+  color: #1c2024;
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
+}
+
+/* Rule 6: Uniform 0.5px borders and dividers across the interface */
+.mh-shell .border {
+  border-width: 0.5px;
+}
+
+.mh-shell .border-t {
+  border-top-width: 0.5px;
+}
+
+.mh-shell .border-b {
+  border-bottom-width: 0.5px;
+}
+
+.mh-shell .border-l {
+  border-left-width: 0.5px;
+}
+
+.mh-shell .border-r {
+  border-right-width: 0.5px;
+}
+
+.mh-shell .divide-y > :not(:last-child) {
+  border-bottom-width: 0.5px;
+}
+
+.mh-shell .divide-x > :not(:last-child) {
+  border-right-width: 0.5px;
 }
 
 .mh-tabular {
@@ -43,78 +129,57 @@ body {
 }
 
 .mh-focus:focus-visible {
-  outline: 2px solid var(--mh-accent);
+  outline: 1.5px solid var(--mh-accent);
   outline-offset: 2px;
 }
 
 .mh-card {
   background-color: var(--mh-surface);
-  border: 1px solid var(--mh-border);
-  border-radius: 14px;
-  transition: border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  border: 0.5px solid var(--mh-border);
+  border-radius: var(--mh-radius-card);
+}
+
+.mh-card-interactive {
+  transition: border-color var(--mh-transition);
 }
 
 .mh-card-interactive:hover {
-  border-color: #CBD3DE;
-  transform: translateY(-2px);
-  box-shadow: 0 10px 26px rgba(15, 20, 25, 0.06);
-}
-
-.mh-card-interactive:hover .mh-prod-img {
-  transform: scale(1.03);
-}
-
-.mh-prod-img {
-  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  border-color: var(--mh-border-hover);
 }
 
 .mh-btn-primary {
   background-color: var(--mh-accent);
-  color: #FFFFFF;
-  border-radius: 9999px;
-  transition: background-color 150ms ease, transform 100ms ease;
+  color: var(--mh-on-accent);
+  border-radius: var(--mh-radius-inner);
+  transition: background-color var(--mh-transition);
 }
 
 .mh-btn-primary:hover {
   background-color: var(--mh-accent-hover);
 }
 
-.mh-btn-primary:active {
-  transform: scale(0.98);
-}
-
 .mh-btn-secondary {
   background-color: var(--mh-surface);
   color: var(--mh-ink);
-  border: 1px solid var(--mh-border);
-  border-radius: 9999px;
-  transition: border-color 150ms ease, background-color 150ms ease, transform 100ms ease;
+  border: 0.5px solid var(--mh-border-strong);
+  border-radius: var(--mh-radius-inner);
+  transition: border-color var(--mh-transition), background-color var(--mh-transition);
 }
 
 .mh-btn-secondary:hover {
-  border-color: #B8C2CF;
+  border-color: var(--mh-border-hover);
   background-color: var(--mh-subtle);
-}
-
-.mh-btn-secondary:active {
-  transform: scale(0.98);
 }
 
 .mh-btn-dark {
   background-color: var(--mh-ink);
-  color: #FFFFFF;
-  border-radius: 9999px;
-  transition: opacity 150ms ease, transform 100ms ease;
+  color: #ffffff;
+  border-radius: var(--mh-radius-inner);
+  transition: opacity var(--mh-transition);
 }
 
 .mh-btn-dark:hover {
   opacity: 0.9;
-}
-
-.mh-btn-dark:active {
-  transform: scale(0.98);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -127,12 +192,10 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mh-card,
-  .mh-prod-img,
+  .mh-card-interactive,
   .mh-btn-primary,
   .mh-btn-secondary,
   .mh-btn-dark {
     transition: none !important;
-    transform: none !important;
   }
 }

@@ -1,0 +1,1279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Google Drive 当作 S3 永久接入完全指南（防 24h / 7 天 Revoke）</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --success: #16a34a;
+      --success-soft: #f0fdf4;
+      --warning: #d97706;
+      --warning-soft: #fffbeb;
+      --danger: #dc2626;
+      --danger-soft: #fef2f2;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 14px rgba(15, 23, 42, 0.04);
+      --sidebar-w: 270px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.68;
+      font-size: 15px;
+    }
+
+    /* Layout */
+    .layout {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) 1fr;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 22px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+      color: var(--text);
+    }
+    .brand-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+    .brand small {
+      display: block;
+      font-weight: 500;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .progress-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .progress-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+    .progress-bar {
+      height: 8px;
+      background: #dbeafe;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #2563eb, #16a34a);
+      transition: width 0.25s ease;
+    }
+
+    .nav-group-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #64748b;
+      font-weight: 700;
+      margin: 6px 0 4px 8px;
+    }
+    .nav-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .nav-list a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      color: var(--text-muted);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: all 0.15s;
+    }
+    .nav-list a:hover {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .nav-list a.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 600;
+    }
+    .nav-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #cbd5e1;
+      flex-shrink: 0;
+    }
+    .nav-list a.done .nav-dot { background: var(--success); }
+
+    /* Main Content */
+    .main {
+      max-width: 980px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 36px 36px 80px;
+    }
+
+    /* Hero */
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #1d4ed8 100%);
+      color: #fff;
+      border-radius: 16px;
+      padding: 32px 34px;
+      margin-bottom: 28px;
+      box-shadow: 0 12px 30px rgba(30, 58, 138, 0.18);
+    }
+    .hero-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: 28px;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      margin: 0 0 20px;
+      color: rgba(255, 255, 255, 0.88);
+      max-width: 740px;
+      font-size: 15px;
+    }
+    .hero-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    /* Buttons & Links */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 15px;
+      border-radius: 9px;
+      font-size: 13.5px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.15s;
+      line-height: 1.2;
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-white {
+      background: #fff;
+      color: #0f172a;
+    }
+    .btn-white:hover { background: #f1f5f9; }
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+    .btn-ghost:hover { background: rgba(255, 255, 255, 0.22); }
+    .btn-outline {
+      background: var(--surface);
+      color: var(--primary);
+      border-color: #bfdbfe;
+    }
+    .btn-outline:hover {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+    }
+    .btn-sm {
+      padding: 6px 11px;
+      font-size: 12.5px;
+      border-radius: 7px;
+    }
+
+    /* Quick Jump Grid */
+    .jump-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 12px;
+      margin: 14px 0 8px;
+    }
+    .jump-card {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 13px 15px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      text-decoration: none;
+      color: var(--text);
+      transition: all 0.15s;
+    }
+    .jump-card:hover {
+      border-color: var(--primary);
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.1);
+      transform: translateY(-1px);
+    }
+    .jump-card .jc-title {
+      font-weight: 700;
+      font-size: 13.5px;
+      color: var(--primary);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .jump-card .jc-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* Section Card */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 26px 28px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 20px;
+    }
+    .section-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .section-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .step-num {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-weight: 800;
+      font-size: 14px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .section h2 {
+      margin: 0;
+      font-size: 19px;
+      line-height: 1.3;
+    }
+    .section h3 {
+      margin: 20px 0 8px;
+      font-size: 15.5px;
+      color: var(--text);
+    }
+
+    .check-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--surface-2);
+      padding: 6px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      user-select: none;
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+    }
+    .check-label input { accent-color: var(--success); width: 15px; height: 15px; cursor: pointer; }
+    .check-label.checked {
+      background: var(--success-soft);
+      color: var(--success);
+      border-color: #bbf7d0;
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin: 14px 0;
+      border-left: 4px solid;
+      font-size: 14px;
+    }
+    .callout strong { display: block; margin-bottom: 4px; }
+    .callout-danger { background: var(--danger-soft); border-color: var(--danger); color: #7f1d1d; }
+    .callout-warning { background: var(--warning-soft); border-color: var(--warning); color: #78350f; }
+    .callout-success { background: var(--success-soft); border-color: var(--success); color: #14532d; }
+    .callout-info { background: var(--primary-soft); border-color: var(--primary); color: #1e3a8a; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; margin: 14px 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-2);
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .pill-red { background: #fee2e2; color: #b91c1c; }
+    .pill-amber { background: #fef3c7; color: #b45309; }
+    .pill-green { background: #dcfce7; color: #15803d; }
+    .pill-blue { background: #dbeafe; color: #1d4ed8; }
+
+    /* Mock Console UI Box */
+    .ui-mock {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      overflow: hidden;
+      margin: 14px 0;
+    }
+    .ui-mock-bar {
+      background: #e2e8f0;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ui-dots { display: flex; gap: 5px; }
+    .ui-dots span { width: 9px; height: 9px; border-radius: 50%; background: #94a3b8; }
+    .ui-mock-body {
+      padding: 16px 18px;
+      font-size: 13.5px;
+    }
+    .ui-highlight {
+      display: inline-block;
+      background: #fef08a;
+      color: #854d0e;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 700;
+      border: 1px solid #facc15;
+    }
+    .ui-btn-fake {
+      display: inline-block;
+      background: #1a73e8;
+      color: #fff;
+      padding: 4px 12px;
+      border-radius: 5px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    /* Code blocks */
+    .code-wrap {
+      position: relative;
+      margin: 12px 0;
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--code-bg);
+    }
+    .code-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 14px;
+      background: #1e293b;
+      color: #94a3b8;
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .copy-btn {
+      background: rgba(255, 255, 255, 0.1);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.2); }
+    .copy-btn.copied { background: var(--success); border-color: var(--success); color: #fff; }
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      color: var(--code-text);
+      font-size: 13px;
+      line-height: 1.55;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    code:not(pre code) {
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 13px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* Architecture Diagram */
+    .arch-flow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 18px;
+      background: var(--surface-2);
+      border: 1px dashed #94a3b8;
+      border-radius: 10px;
+      margin: 14px 0;
+    }
+    .arch-node {
+      background: #fff;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 14px;
+      text-align: center;
+      min-width: 150px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+    .arch-node strong { display: block; font-size: 13.5px; color: var(--text); }
+    .arch-node span { font-size: 11.5px; color: var(--text-muted); }
+    .arch-node.accent { border-color: var(--primary); background: var(--primary-soft); }
+    .arch-arrow { font-size: 18px; font-weight: 800; color: var(--primary); }
+
+    /* Interactive Generator */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin: 14px 0;
+    }
+    .field label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+    .field input {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: #fff;
+    }
+    .field input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      margin: 16px 0 12px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 8px 14px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Details FAQ */
+    details {
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 11px 15px;
+      margin-bottom: 9px;
+      background: #fff;
+    }
+    summary {
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 14px;
+      color: var(--text);
+    }
+    details p { margin: 8px 0 0; font-size: 13.5px; color: var(--text-muted); }
+
+    ol.steps { padding-left: 20px; margin: 10px 0; }
+    ol.steps li { margin-bottom: 9px; }
+
+    /* Responsive */
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      .main { padding: 20px 16px 60px; }
+    }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-badge">GD</div>
+      <div>
+        Drive → S3 指南
+        <small>防 24h / 7 天 Revoke 完整版</small>
+      </div>
+    </div>
+
+    <div class="progress-box">
+      <div class="progress-head">
+        <span>配置完成进度</span>
+        <span id="progress-text">0 / 6 步</span>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+    </div>
+
+    <div>
+      <div class="nav-group-title">核心原理与直达</div>
+      <ul class="nav-list">
+        <li><a href="#why-revoke"><span class="nav-dot"></span>为什么 24h / 7 天会失效？</a></li>
+        <li><a href="#quick-links"><span class="nav-dot"></span>官方控制台一键直达</a></li>
+      </ul>
+
+      <div class="nav-group-title">分步实操（永不过期配置）</div>
+      <ul class="nav-list" id="step-nav">
+        <li><a href="#step1" data-step="1"><span class="nav-dot"></span>1. 建项目 & 启用 Drive API</a></li>
+        <li><a href="#step2" data-step="2"><span class="nav-dot"></span>2. 发布到 Production（防 7 天）</a></li>
+        <li><a href="#step3" data-step="3"><span class="nav-dot"></span>3. 创建 OAuth Client ID</a></li>
+        <li><a href="#step4" data-step="4"><span class="nav-dot"></span>4. 获取永久 Refresh Token</a></li>
+        <li><a href="#step5" data-step="5"><span class="nav-dot"></span>5. 暴露为标准 S3 服务</a></li>
+        <li><a href="#step6" data-step="6"><span class="nav-dot"></span>6. 应用接入 & Stallink 对接</a></li>
+      </ul>
+
+      <div class="nav-group-title">工具与排错</div>
+      <ul class="nav-list">
+        <li><a href="#generator"><span class="nav-dot"></span>本地配置 / URL 生成器</a></li>
+        <li><a href="#faq"><span class="nav-dot"></span>常见报错速查 FAQ</a></li>
+      </ul>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero-tag">✓ 实测可用 · 个人 Gmail 账号 0 成本 · 不会 24 小时 / 7 天 Revoke</div>
+      <h1>把 Google Drive 变成永不掉线的 S3 存储</h1>
+      <p>
+        本教程彻底解决 Google OAuth Refresh Token <strong>24 小时被撤销</strong>或 <strong>7 天自动过期</strong> 的老大难问题，
+        并通过 <code>rclone serve s3</code> 将 Google Drive 暴露为标准 S3 兼容接口（也同步给出你当前 Stallink 后端直连 Drive API 的配置方式）。
+      </p>
+      <div class="hero-links">
+        <a class="btn btn-white" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">🚀 打开 Google Cloud Console ↗</a>
+        <a class="btn btn-ghost" href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener noreferrer">🔓 OAuth 发布状态（Audience）↗</a>
+        <a class="btn btn-ghost" href="#generator">⚙️ 跳到配置生成器 ↓</a>
+      </div>
+    </section>
+
+    <!-- Why Revoke -->
+    <section class="section" id="why-revoke">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <div class="step-num">!</div>
+          <h2>先看根因：为什么你的 Token 总是 24 小时或 7 天就 Revoke？</h2>
+        </div>
+      </div>
+
+      <p>99% 的 <code>invalid_grant: Token has been expired or revoked</code> 报错，都是踩了下面这 4 个坑之一：</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>踩坑场景</th>
+              <th>过期时间</th>
+              <th>根本原因</th>
+              <th>正确解法</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. 用了 OAuth Playground 默认凭据</strong></td>
+              <td><span class="pill pill-red">24 小时必 Revoke</span></td>
+              <td>在 OAuth Playground 里没勾选「Use your own OAuth credentials」，Google 强制每 24 小时回收公共测试凭据的 Token。</td>
+              <td>勾选 <strong>Use your own OAuth credentials</strong>，或直接用本页生成器的 <code>curl</code> 命令换 Token。</td>
+            </tr>
+            <tr>
+              <td><strong>2. OAuth 应用停留在 Testing 状态</strong></td>
+              <td><span class="pill pill-amber">7 天自动过期</span></td>
+              <td>Google 规定发布状态为 <code>Testing</code> 的外部应用，颁发的 Refresh Token 寿命固定为 7 天。</td>
+              <td>在 Audience 页面点击 <strong>Publish App</strong> 切到 <strong>In production</strong>（<strong>无需通过审核</strong>即可生效！）。</td>
+            </tr>
+            <tr>
+              <td><strong>3. 个人盘强用 Service Account</strong></td>
+              <td><span class="pill pill-red">直接上传失败</span></td>
+              <td>个人 Gmail 的 Google Drive 中，新 Service Account 没有任何存储配额（报 <code>storageQuotaExceeded</code>）。</td>
+              <td>个人账号请用 <strong>OAuth 2.0 离线授权</strong>；仅 Google Workspace 付费版的 Shared Drive 才适合 Service Account。</td>
+            </tr>
+            <tr>
+              <td><strong>4. 反复授权超过 100 个 Token</strong></td>
+              <td><span class="pill pill-amber">最早的被挤掉</span></td>
+              <td>同一 Google 账号 + 同一 Client ID 最多保留 100 个活跃 Refresh Token，超出自动撤销最早那个。</td>
+              <td>只生成 1 个永久 <code>refresh_token</code> 长期复用，不要每次启动都重新走授权。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout callout-success">
+        <strong>做到哪两步就能「永久不掉线」？</strong>
+        ① OAuth 状态切为 <strong>In production</strong>（不需要点提交审核） + ② 用<strong>自己项目的 Client ID &amp; Secret</strong> 获取带 <code>access_type=offline</code> 的 Refresh Token。只要每 6 个月内至少使用一次且不手动撤销，就长期有效。
+        <a href="https://developers.google.com/identity/protocols/oauth2#expiration" target="_blank" rel="noopener noreferrer">查看 Google 官方文档说明 ↗</a>
+      </div>
+    </section>
+
+    <!-- Quick Links -->
+    <section class="section" id="quick-links">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <div class="step-num">⚡</div>
+          <h2>官方页面一键直达导航</h2>
+        </div>
+      </div>
+      <p>Google Cloud 控制台菜单经常改版，下面都是实测直达链接（点击均在新标签页打开）：</p>
+      <div class="jump-grid">
+        <a class="jump-card" href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener noreferrer">
+          <span class="jc-title">1. 创建 GCP 项目 <span>↗</span></span>
+          <span class="jc-desc">新建一个免费项目（无需绑信用卡）</span>
+        </a>
+        <a class="jump-card" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">
+          <span class="jc-title">2. 启用 Drive API <span>↗</span></span>
+          <span class="jc-desc">一键开启 Google Drive API</span>
+        </a>
+        <a class="jump-card" href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener noreferrer">
+          <span class="jc-title">3. Auth 品牌与概览 <span>↗</span></span>
+          <span class="jc-desc">初始化 Google Auth Platform</span>
+        </a>
+        <a class="jump-card" href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener noreferrer">
+          <span class="jc-title">4. Audience 发布生产 <span>↗</span></span>
+          <span class="jc-desc">防 7 天过期的最核心页面！</span>
+        </a>
+        <a class="jump-card" href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">
+          <span class="jc-title">5. 创建 OAuth 客户端 <span>↗</span></span>
+          <span class="jc-desc">获取 Client ID 与 Client Secret</span>
+        </a>
+        <a class="jump-card" href="https://developers.google.com/oauthplayground/" target="_blank" rel="noopener noreferrer">
+          <span class="jc-title">6. OAuth Playground <span>↗</span></span>
+          <span class="jc-desc">可视化换取永久 Refresh Token</span>
+        </a>
+        <a class="jump-card" href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener noreferrer">
+          <span class="jc-title">7. Google Drive 网盘 <span>↗</span></span>
+          <span class="jc-desc">建专用文件夹并复制 Folder ID</span>
+        </a>
+        <a class="jump-card" href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">
+          <span class="jc-title">8. 第三方授权管理 <span>↗</span></span>
+          <span class="jc-desc">重授权/清理旧 Token 时用</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- Step 1 -->
+    <section class="section" id="step1">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <div class="step-num">1</div>
+          <h2>创建 Google Cloud 项目并启用 Google Drive API</h2>
+        </div>
+        <label class="check-label"><input type="checkbox" data-step-check="1" /> 标记已完成</label>
+      </div>
+
+      <ol class="steps">
+        <li>点击 <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener noreferrer">创建新项目 ↗</a>，项目名随便填（例如 <code>my-drive-s3</code>），点击 <strong>Create</strong>（完全免费，不需要绑定信用卡）。</li>
+        <li>在页面顶部左上角确认已切换到刚建好的项目。</li>
+        <li>打开 <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">Google Drive API 页面 ↗</a>，点击蓝色的 <strong>Enable（启用）</strong> 按钮。</li>
+      </ol>
+    </section>
+
+    <!-- Step 2 -->
+    <section class="section" id="step2">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <div class="step-num">2</div>
+          <h2>配置 OAuth 同意屏幕并发布到 Production（最关键！）</h2>
+        </div>
+        <label class="check-label"><input type="checkbox" data-step-check="2" /> 标记已完成</label>
+      </div>
+
+      <ol class="steps">
+        <li>打开 <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener noreferrer">Google Auth Platform 概览 ↗</a>，点击 <strong>Get started</strong>（若已初始化可直接跳第 3 步）。</li>
+        <li>填写基础信息：
+          <ul>
+            <li><strong>App name</strong>：填你的应用名（如 <code>Stallink Storage</code>）</li>
+            <li><strong>User support email</strong>：选你自己的 Gmail</li>
+            <li><strong>Audience（受众群体）</strong>：个人 Gmail 只能选 <strong>External（外部）</strong></li>
+            <li><strong>Contact Information</strong>：填你自己的 Gmail → 保存。</li>
+          </ul>
+        </li>
+        <li>打开 <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener noreferrer">Audience（受众群体）页面 ↗</a>（旧版入口：<a href="https://console.cloud.google.com/apis/credentials/consent" target="_blank" rel="noopener noreferrer">OAuth consent screen ↗</a>）。</li>
+        <li>找到 <strong>Publishing status</strong>，点击 <strong>PUBLISH APP（发布应用）</strong> → 弹窗点击 <strong>CONFIRM（确认）</strong>。</li>
+      </ol>
+
+      <div class="ui-mock">
+        <div class="ui-mock-bar">
+          <div class="ui-dots"><span></span><span></span><span></span></div>
+          Google Cloud Console → Google Auth Platform → Audience（示意图）
+        </div>
+        <div class="ui-mock-body">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <div style="font-size:12px; color:#64748b;">Publishing status</div>
+              <div style="font-weight:700; font-size:15px;">Testing → 点击后变为 <span class="ui-highlight">In production</span></div>
+              <div style="font-size:12.5px; color:#475569; margin-top:4px;">
+                状态变为 <strong>In production</strong> 且显示 "Verification not required / Needs verification" 都没关系，<strong>千万不要去点 Prepare for verification 提交审核！</strong>
+              </div>
+            </div>
+            <span class="ui-btn-fake">PUBLISH APP</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="callout callout-info">
+        <strong>为什么不需要提交 Google 审核？</strong>
+        未审核的 Production 应用最多允许 <strong>100 个测试/个人用户</strong> 授权（你自己用只需要 1 个），且颁发的 Refresh Token <strong>不再受 7 天限制</strong>。唯一区别是授权弹窗会提示「Google hasn't verified this app」，点一下「Advanced → Go to 你的应用名 (unsafe)」即可通过。
+      </div>
+    </section>
+
+    <!-- Step 3 -->
+    <section class="section" id="step3">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <div class="step-num">3</div>
+          <h2>创建 OAuth 2.0 Client ID（拿到自己的凭据）</h2>
+        </div>
+        <label class="check-label"><input type="checkbox" data-step-check="3" /> 标记已完成</label>
+      </div>
+
+      <ol class="steps">
+        <li>打开 <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Clients（客户端）页面 ↗</a>，点击 <strong>+ Create client</strong>。</li>
+        <li><strong>Application type</strong> 选择 <strong>Web application</strong>（通用性最强，同时兼容 OAuth Playground、Stallink Web OAuth 以及 rclone）。</li>
+        <li><strong>Name</strong> 填 <code>drive-s3-client</code>。</li>
+        <li>在 <strong>Authorized redirect URIs（已获授权的重定向 URI）</strong> 中添加以下两个地址：
+          <ul>
+            <li><code>https://developers.google.com/oauthplayground</code>（用 OAuth Playground 换 Token 时必需）</li>
+            <li><code>http://127.0.0.1:53682/</code>（如果用 <code>rclone config</code> 本地授权时必需）</li>
+          </ul>
+        </li>
+        <li>点击 <strong>Create</strong>，把弹窗里的 <strong>Client ID</strong> 和 <strong>Client Secret</strong> 复制保存好（建议顺手填到下方 <a href="#generator">配置生成器</a>）。</li>
+      </ol>
+    </section>
+
+    <!-- Step 4 -->
+    <section class="section" id="step4">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <div class="step-num">4</div>
+          <h2>获取永久 Refresh Token（避开 24 小时 Revoke 的核心操作）</h2>
+        </div>
+        <label class="check-label"><input type="checkbox" data-step-check="4" /> 标记已完成</label>
+      </div>
+
+      <div class="callout callout-danger">
+        <strong>高危避坑警告：</strong>
+        在 OAuth Playground 里如果漏掉下面第 2 步的「齿轮勾选」，拿到的 Refresh Token 会在 <strong>24 小时后自动失效</strong>！
+      </div>
+
+      <ol class="steps">
+        <li>打开 <a href="https://developers.google.com/oauthplayground/" target="_blank" rel="noopener noreferrer">OAuth 2.0 Playground ↗</a>。</li>
+        <li>点击页面<strong>右上角齿轮图标 ⚙️（OAuth 2.0 configuration）</strong>：
+          <ul>
+            <li><strong>勾选</strong> <code>Use your own OAuth credentials</code></li>
+            <li>填入第 3 步拿到的 <code>OAuth Client ID</code> 和 <code>OAuth Client secret</code></li>
+            <li>确认 <code>Access type</code> 为 <strong>Offline</strong>，<code>Force prompt</code> 为 <strong>Consent Screen</strong></li>
+          </ul>
+        </li>
+      </ol>
+
+      <div class="ui-mock">
+        <div class="ui-mock-bar">
+          <div class="ui-dots"><span></span><span></span><span></span></div>
+          OAuth 2.0 Playground → 右上角齿轮 ⚙️ 设置（必须按此勾选）
+        </div>
+        <div class="ui-mock-body">
+          <div style="display:grid; gap:8px;">
+            <div>☑️ <span class="ui-highlight">Use your own OAuth credentials</span> ← <strong>不勾就会 24 小时 Revoke！</strong></div>
+            <div>OAuth Client ID：<code>你的-client-id.apps.googleusercontent.com</code></div>
+            <div>OAuth Client secret：<code>GOCSPX-你的-secret</code></div>
+            <div>Access type：<code>Offline</code> &nbsp;|&nbsp; Force prompt：<code>Consent Screen</code></div>
+          </div>
+        </div>
+      </div>
+
+      <ol class="steps" start="3">
+        <li>在左侧 <strong>Step 1 Select &amp; authorize APIs</strong> 底部输入框，直接粘贴权限 Scope：
+          <div class="code-wrap">
+            <div class="code-header"><span>Google Drive 完整读写 Scope（rclone 与通用存储推荐）</span><button class="copy-btn" data-copy>复制</button></div>
+            <pre>https://www.googleapis.com/auth/drive</pre>
+          </div>
+          <small style="color:var(--text-muted)">注：若只需访问应用自己创建的文件，可改用最小权限 <code>https://www.googleapis.com/auth/drive.file</code>。</small>
+        </li>
+        <li>点击 <strong>Authorize APIs</strong> → 选择你的 Google 账号 → 看到警告页时点击左下角 <strong>Advanced（高级）</strong> → 点击 <strong>Go to 你的应用名 (unsafe)</strong> → 点击 <strong>Continue（继续）</strong>。</li>
+        <li>跳回 Playground 后，在左侧 <strong>Step 2</strong> 点击蓝色的 <strong>Exchange authorization code for tokens</strong>。</li>
+        <li>从右侧响应中复制 <code>"refresh_token": "1//0..."</code>（以 <code>1//</code> 开头），这就是<strong>永久可用的 Refresh Token</strong>！</li>
+      </ol>
+    </section>
+
+    <!-- Step 5 -->
+    <section class="section" id="step5">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <div class="step-num">5</div>
+          <h2>把 Google Drive 暴露为标准 S3 接口（rclone serve s3）</h2>
+        </div>
+        <label class="check-label"><input type="checkbox" data-step-check="5" /> 标记已完成</label>
+      </div>
+
+      <div class="arch-flow">
+        <div class="arch-node">
+          <strong>你的应用</strong>
+          <span>AWS SDK / MinIO SDK / S3 客户端</span>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-node accent">
+          <strong>rclone serve s3</strong>
+          <span>标准 S3 协议网关 (:9000)<br/>自动用 Refresh Token 续签</span>
+        </div>
+        <div class="arch-arrow">→</div>
+        <div class="arch-node">
+          <strong>Google Drive</strong>
+          <span>你的 15GB / 2TB 网盘目录<br/>每个子文件夹 = 一个 Bucket</span>
+        </div>
+      </div>
+
+      <h3>5.1 在 Google Drive 里建一个专用根目录</h3>
+      <p>
+        打开 <a href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener noreferrer">Google Drive ↗</a>，新建一个文件夹（如 <code>S3Root</code>），点进去后看浏览器地址栏：
+        <code>https://drive.google.com/drive/folders/<strong>1aBcDeFgHiJkLmNoPqRsTuVwXyZ</strong></code>，末尾那串就是 <code>root_folder_id</code>。
+        然后在这个文件夹里再建一个子文件夹（如 <code>app-uploads</code>），它就会自动映射成 S3 里的 <strong>Bucket 名称</strong>！
+      </p>
+
+      <h3>5.2 安装 rclone 并写入配置</h3>
+      <p>
+        macOS / Linux / Docker 均可直接运行（<a href="https://rclone.org/downloads/" target="_blank" rel="noopener noreferrer">rclone 官方下载 ↗</a> · <a href="https://rclone.org/commands/rclone_serve_s3/" target="_blank" rel="noopener noreferrer">serve s3 文档 ↗</a>）：
+      </p>
+
+      <div class="tabs" data-tab-group="deploy">
+        <button class="tab-btn active" data-tab="docker">方案 A：Docker Compose 部署（推荐生产/本地）</button>
+        <button class="tab-btn" data-tab="cli">方案 B：宿主机命令行直接运行</button>
+      </div>
+
+      <div class="tab-panel active" data-panel="docker">
+        <p>1. 先新建配置文件 <code>./rclone/rclone.conf</code>（可用下方生成器一键生成）：</p>
+        <div class="code-wrap">
+          <div class="code-header"><span>rclone/rclone.conf</span><button class="copy-btn" data-copy>复制</button></div>
+          <pre>[gdrive]
+type = drive
+client_id = YOUR_CLIENT_ID.apps.googleusercontent.com
+client_secret = YOUR_CLIENT_SECRET
+scope = drive
+root_folder_id = YOUR_ROOT_FOLDER_ID
+token = {"access_token":"dummy","token_type":"Bearer","refresh_token":"1//YOUR_REFRESH_TOKEN","expiry":"2020-01-01T00:00:00Z"}</pre>
+        </div>
+        <p style="font-size:13px; color:var(--text-muted);">提示：<code>access_token</code> 写 <code>dummy</code>、<code>expiry</code> 写过去时间即可，rclone 启动后会自动用你的 <code>refresh_token</code> 换取新的 access_token 并自动写回持久化。</p>
+
+        <p>2. 加入 <code>docker-compose.yml</code> 启动 S3 网关：</p>
+        <div class="code-wrap">
+          <div class="code-header"><span>docker-compose.s3.yml</span><button class="copy-btn" data-copy>复制</button></div>
+          <pre>services:
+  gdrive-s3:
+    image: rclone/rclone:latest
+    container_name: gdrive-s3-gateway
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - ./rclone:/config/rclone
+      - gdrive-s3-cache:/cache
+    command: >
+      serve s3 gdrive:
+      --addr :9000
+      --auth-key my-s3-access-key,my-s3-secret-key-change-me
+      --vfs-cache-mode writes
+      --cache-dir /cache
+      --dir-cache-time 5m
+      --force-path-style
+
+volumes:
+  gdrive-s3-cache:</pre>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="cli">
+        <div class="code-wrap">
+          <div class="code-header"><span>macOS 安装并启动 rclone serve s3</span><button class="copy-btn" data-copy>复制</button></div>
+          <pre># 1. 安装 rclone
+brew install rclone
+
+# 2. 启动标准 S3 网关（绑定本机 9000 端口）
+rclone serve s3 gdrive: \
+  --config ./rclone/rclone.conf \
+  --addr 127.0.0.1:9000 \
+  --auth-key my-s3-access-key,my-s3-secret-key-change-me \
+  --vfs-cache-mode writes \
+  --dir-cache-time 5m</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Step 6 -->
+    <section class="section" id="step6">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <div class="step-num">6</div>
+          <h2>应用接入 S3 &amp; 验证（附 Stallink 项目专属对接）</h2>
+        </div>
+        <label class="check-label"><input type="checkbox" data-step-check="6" /> 标记已完成</label>
+      </div>
+
+      <div class="tabs" data-tab-group="app">
+        <button class="tab-btn active" data-tab="s3sdk">通用 S3 SDK 参数（任意语言）</button>
+        <button class="tab-btn" data-tab="stallink">你当前的 Stallink 项目直连配置</button>
+        <button class="tab-btn" data-tab="verify">一键验证命令</button>
+      </div>
+
+      <div class="tab-panel active" data-panel="s3sdk">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>S3 配置项</th><th>填写值</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td><code>S3_ENDPOINT</code></td><td><code>http://127.0.0.1:9000</code></td><td>rclone serve s3 监听地址</td></tr>
+              <tr><td><code>S3_REGION</code></td><td><code>us-east-1</code></td><td>任意区域名（rclone 不校验 region）</td></tr>
+              <tr><td><code>S3_ACCESS_KEY_ID</code></td><td><code>my-s3-access-key</code></td><td>对应 <code>--auth-key</code> 逗号前的值</td></tr>
+              <tr><td><code>S3_SECRET_ACCESS_KEY</code></td><td><code>my-s3-secret-key-change-me</code></td><td>对应 <code>--auth-key</code> 逗号后的值</td></tr>
+              <tr><td><code>S3_BUCKET</code></td><td><code>app-uploads</code></td><td><code>S3Root</code> 下的子文件夹名</td></tr>
+              <tr><td><code>S3_FORCE_PATH_STYLE</code></td><td><code>true</code></td><td><strong>必填！</strong>本地/自建 S3 必须开启 Path-Style</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="tab-panel" data-panel="stallink">
+        <p>检测到你的 <strong>Stallink</strong> 仓库（<code>.env.example</code> 与 <code>server/configs/nacos/stallink.yaml</code>）已内置 Google Drive Web OAuth 直连支持。你不需要额外部署 rclone 也能直接把第 4 步拿到的永久 <code>refresh_token</code> 填进项目：</p>
+        <div class="code-wrap">
+          <div class="code-header"><span>.env（Stallink 根目录）</span><button class="copy-btn" data-copy>复制</button></div>
+          <pre>STALLINK_DRIVE_OAUTH_WEB_CLIENT_SECRET=GOCSPX-你的-secret
+STALLINK_DRIVE_OAUTH_WEB_REFRESH_TOKEN=1//你的永久-refresh-token</pre>
+        </div>
+        <p style="font-size:13.5px; color:var(--text-muted);">
+          同时在 <code>server/configs/nacos/stallink.yaml</code> 的 <code>storage</code> 段填入对应的 <code>drive_root_folder_id</code> 和 <code>drive_oauth_web.client_id</code>，执行 <code>make nacos-publish</code> 同步配置即可。
+        </p>
+      </div>
+
+      <div class="tab-panel" data-panel="verify">
+        <div class="code-wrap">
+          <div class="code-header"><span>使用 AWS CLI 测试上传 / 列出文件</span><button class="copy-btn" data-copy>复制</button></div>
+          <pre>export AWS_ACCESS_KEY_ID=my-s3-access-key
+export AWS_SECRET_ACCESS_KEY=my-s3-secret-key-change-me
+
+# 1. 查看所有 Bucket（即 S3Root 下的子文件夹）
+aws --endpoint-url http://127.0.0.1:9000 s3 ls
+
+# 2. 上传测试文件到 app-uploads
+echo "hello gdrive s3" > /tmp/test.txt
+aws --endpoint-url http://127.0.0.1:9000 s3 cp /tmp/test.txt s3://app-uploads/test.txt
+
+# 3. 验证列表
+aws --endpoint-url http://127.0.0.1:9000 s3 ls s3://app-uploads/</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Config Generator -->
+    <section class="section" id="generator">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <div class="step-num">⚙</div>
+          <h2>本地配置 &amp; 授权链接生成器（纯浏览器离线计算，不上传任何数据）</h2>
+        </div>
+      </div>
+      <p>把上面拿到的参数填进来，实时生成 <code>rclone.conf</code>、<code>curl</code> 换 Token 命令和 Stallink <code>.env</code>：</p>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>OAuth Client ID</label>
+          <input id="g-cid" type="text" placeholder="123456-xxx.apps.googleusercontent.com" />
+        </div>
+        <div class="field">
+          <label>OAuth Client Secret</label>
+          <input id="g-csec" type="text" placeholder="GOCSPX-xxxxxxxxxxxx" />
+        </div>
+        <div class="field">
+          <label>永久 Refresh Token（第 4 步拿到后填）</label>
+          <input id="g-rt" type="text" placeholder="1//0xxxxxxxxxxxxxxxxx" />
+        </div>
+        <div class="field">
+          <label>Google Drive Root Folder ID</label>
+          <input id="g-fid" type="text" placeholder="1aBcDeFgHiJkLmNoPqRsTuVwXyZ" />
+        </div>
+        <div class="field">
+          <label>自定义 S3 Access Key</label>
+          <input id="g-ak" type="text" value="stallink-s3-key" />
+        </div>
+        <div class="field">
+          <label>自定义 S3 Secret Key</label>
+          <input id="g-sk" type="text" value="change-this-strong-secret-key" />
+        </div>
+      </div>
+
+      <h3>生成的 <code>rclone/rclone.conf</code></h3>
+      <div class="code-wrap">
+        <div class="code-header"><span>rclone/rclone.conf（实时同步）</span><button class="copy-btn" data-copy>复制</button></div>
+        <pre id="out-rclone"></pre>
+      </div>
+
+      <h3>生成的 <code>rclone serve s3</code> 启动命令</h3>
+      <div class="code-wrap">
+        <div class="code-header"><span>Shell 命令（实时同步）</span><button class="copy-btn" data-copy>复制</button></div>
+        <pre id="out-cmd"></pre>
+      </div>
+
+      <h3>生成的 Stallink <code>.env</code> 片段</h3>
+      <div class="code-wrap">
+        <div class="code-header"><span>.env（实时同步）</span><button class="copy-btn" data-copy>复制</button></div>
+        <pre id="out-env"></pre>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section" id="faq">
+      <div class="section-header">
+        <div class="section-title-wrap">
+          <div class="step-num">?</div>
+          <h2>常见报错速查 FAQ</h2>
+        </div>
+      </div>
+
+      <details open>
+        <summary>1. 报错 <code>invalid_grant: Token has been expired or revoked</code></summary>
+        <p>请依次检查：① <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener noreferrer">Audience ↗</a> 是否为 <strong>In production</strong>；② 换 Token 时是否使用了<strong>自己的 Client ID/Secret</strong>；③ 是否改过 Google 密码或手动在 <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">第三方授权管理 ↗</a> 移除了该应用。确认后重新走第 4 步生成新 Token 即可。</p>
+      </details>
+
+      <details>
+        <summary>2. 授权时提示 <code>Error 400: redirect_uri_mismatch</code></summary>
+        <p>说明你在 <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Clients 页面 ↗</a> 的 <strong>Authorized redirect URIs</strong> 里漏配了回调地址，或者末尾多/少了斜杠。注意 Playground 是 <code>https://developers.google.com/oauthplayground</code>（<strong>没有</strong>末尾斜杠），而 rclone 本地是 <code>http://127.0.0.1:53682/</code>（<strong>有</strong>末尾斜杠）。修改后等待 1~3 分钟生效。</p>
+      </details>
+
+      <details>
+        <summary>3. 授权时提示 <code>Error 403: access_denied</code></summary>
+        <p>如果你还没点 <strong>Publish App</strong> 仍停留在 Testing 状态，必须先把自己的 Gmail 加到 Audience 页面下的 <strong>Test users</strong> 列表里，或者直接点 Publish App 切到 Production。</p>
+      </details>
+
+      <details>
+        <summary>4. Google Drive 当 S3 用，有没有并发/流量限制？</summary>
+        <p>个人账号每日上传上限约 <strong>750 GB/天</strong>，API 速率限制约为每秒 2~3 次写操作（创建文件）。给 <code>rclone serve s3</code> 加上 <code>--dir-cache-time 5m</code> 和 <code>--vfs-cache-mode writes</code> 可大幅减少目录查询请求；如果是高并发公网图床，建议前面再挂一层 Cloudflare / Nginx 缓存。</p>
+      </details>
+    </section>
+  </main>
+</div>
+
+<script>
+  // 1. Step checklist persistence
+  const STORAGE_KEY = 'gdrive_s3_guide_steps_v1';
+  const savedSteps = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+  const checks = document.querySelectorAll('[data-step-check]');
+
+  function updateProgress() {
+    let done = 0;
+    checks.forEach((cb) => {
+      const id = cb.dataset.stepCheck;
+      const checked = !!savedSteps[id];
+      cb.checked = checked;
+      cb.closest('.check-label').classList.toggle('checked', checked);
+      const navLink = document.querySelector(`#step-nav a[data-step="${id}"]`);
+      if (navLink) navLink.classList.toggle('done', checked);
+      if (checked) done++;
+    });
+    const pct = Math.round((done / checks.length) * 100);
+    document.getElementById('progress-fill').style.width = pct + '%';
+    document.getElementById('progress-text').textContent = `${done} / ${checks.length} 步`;
+  }
+
+  checks.forEach((cb) => {
+    cb.addEventListener('change', () => {
+      savedSteps[cb.dataset.stepCheck] = cb.checked;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(savedSteps));
+      updateProgress();
+    });
+  });
+  updateProgress();
+
+  // 2. Tabs
+  document.querySelectorAll('.tabs').forEach((tabBar) => {
+    const section = tabBar.closest('.section');
+    tabBar.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        tabBar.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        section.querySelectorAll('.tab-panel').forEach((p) => {
+          p.classList.toggle('active', p.dataset.panel === target);
+        });
+      });
+    });
+  });
+
+  // 3. Copy buttons
+  document.querySelectorAll('[data-copy]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const pre = btn.closest('.code-wrap').querySelector('pre');
+      try {
+        await navigator.clipboard.writeText(pre.textContent);
+        btn.textContent = '已复制 ✓';
+        btn.classList.add('copied');
+        setTimeout(() => {
+          btn.textContent = '复制';
+          btn.classList.remove('copied');
+        }, 1600);
+      } catch {
+        btn.textContent = '请手动复制';
+      }
+    });
+  });
+
+  // 4. Interactive Config Generator
+  const inputs = ['g-cid', 'g-csec', 'g-rt', 'g-fid', 'g-ak', 'g-sk'].map((id) => document.getElementById(id));
+  function renderGenerator() {
+    const cid = document.getElementById('g-cid').value.trim() || 'YOUR_CLIENT_ID.apps.googleusercontent.com';
+    const csec = document.getElementById('g-csec').value.trim() || 'GOCSPX-YOUR_CLIENT_SECRET';
+    const rt = document.getElementById('g-rt').value.trim() || '1//YOUR_PERMANENT_REFRESH_TOKEN';
+    const fid = document.getElementById('g-fid').value.trim() || 'YOUR_ROOT_FOLDER_ID';
+    const ak = document.getElementById('g-ak').value.trim() || 'stallink-s3-key';
+    const sk = document.getElementById('g-sk').value.trim() || 'change-this-strong-secret-key';
+
+    document.getElementById('out-rclone').textContent = `[gdrive]
+type = drive
+client_id = ${cid}
+client_secret = ${csec}
+scope = drive
+root_folder_id = ${fid}
+token = {"access_token":"dummy","token_type":"Bearer","refresh_token":"${rt}","expiry":"2020-01-01T00:00:00Z"}`;
+
+    document.getElementById('out-cmd').textContent = `rclone serve s3 gdrive: \\
+  --config ./rclone/rclone.conf \\
+  --addr 127.0.0.1:9000 \\
+  --auth-key ${ak},${sk} \\
+  --vfs-cache-mode writes \\
+  --dir-cache-time 5m`;
+
+    document.getElementById('out-env').textContent = `# Stallink 根目录 .env（直连 Google Drive API 模式）
+STALLINK_DRIVE_OAUTH_WEB_CLIENT_SECRET=${csec}
+STALLINK_DRIVE_OAUTH_WEB_REFRESH_TOKEN=${rt}`;
+  }
+  inputs.forEach((el) => el.addEventListener('input', renderGenerator));
+  renderGenerator();
+
+  // 5. Scroll spy for sidebar
+  const sections = document.querySelectorAll('section[id]');
+  const navLinks = document.querySelectorAll('.nav-list a');
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          navLinks.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + entry.target.id));
+        }
+      });
+    },
+    { rootMargin: '-20% 0px -65% 0px' }
+  );
+  sections.forEach((s) => observer.observe(s));
+</script>
+</body>
+</html>

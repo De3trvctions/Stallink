@@ -1,7 +1,8 @@
 "use client";
 
-import React, { use, useEffect, useMemo, useState } from "react";
+import React, { Suspense, use, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ProductDrawer } from "@/components/product-drawer";
 import { SafeImg } from "@/components/safe-img";
 import * as api from "@/lib/api";
@@ -16,17 +17,25 @@ interface ShopState {
 }
 
 export default function ShopStorefrontPage({ params }: { params: Promise<{ slug: string }> }) {
+  return (
+    <Suspense fallback={<p role="status" className="text-sm text-[var(--mh-muted)]">正在加载店铺…</p>}>
+      <ShopCatalog params={params} />
+    </Suspense>
+  );
+}
+
+function ShopCatalog({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
+  const searchParams = useSearchParams();
+  const requestedEventId = searchParams.get("event");
+  const requestedListingId = searchParams.get("listing");
+  const linkedListing = useRef<HTMLElement>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [shopState, setShopState] = useState<ShopState>({
     key: "",
     booth: null,
     error: "",
     errorCode: "",
-  });
-  const [eventChoice, setEventChoice] = useState<{ slug: string; eventId: string }>({
-    slug: "",
-    eventId: "",
   });
   const [selectedGood, setSelectedGood] = useState<PublicGood | null>(null);
 
@@ -54,7 +63,7 @@ export default function ShopStorefrontPage({ params }: { params: Promise<{ slug:
         setShopState({
           key: requestKey,
           booth: null,
-          error: err instanceof Error ? err.message : "店铺加载失败",
+          error: "暂时无法加载店铺",
           errorCode: err instanceof api.ApiError ? err.code : "",
         });
       });
@@ -70,11 +79,10 @@ export default function ShopStorefrontPage({ params }: { params: Promise<{ slug:
 
   const selectedEventId = useMemo(() => {
     if (!booth) return "all";
-    if (
-      eventChoice.slug === slug &&
-      (eventChoice.eventId === "all" || allEvents.some((ev) => ev.id === eventChoice.eventId))
-    ) {
-      return eventChoice.eventId;
+    const linkedGood = booth.goods?.find((good) => good.listingId === requestedListingId);
+    if (linkedGood) return allEvents.some((event) => event.id === linkedGood.eventId) ? linkedGood.eventId : "all";
+    if (requestedEventId === "all" || allEvents.some((event) => event.id === requestedEventId)) {
+      return requestedEventId ?? "all";
     }
 
     const goodsList = booth.goods || [];
@@ -96,7 +104,7 @@ export default function ShopStorefrontPage({ params }: { params: Promise<{ slug:
     }
 
     return "all";
-  }, [booth, allEvents, eventChoice, slug]);
+  }, [booth, allEvents, requestedEventId, requestedListingId]);
 
   const visibleGoods = useMemo(() => {
     if (!booth) return [];
@@ -112,21 +120,32 @@ export default function ShopStorefrontPage({ params }: { params: Promise<{ slug:
     return list.filter((b) => b.eventId === selectedEventId);
   }, [booth, selectedEventId]);
 
+  useEffect(() => {
+    if (requestedListingId && booth) linkedListing.current?.scrollIntoView({ block: "center" });
+  }, [booth, requestedListingId]);
+
+  function selectEvent(eventId: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("event", eventId);
+    url.searchParams.delete("listing");
+    if (url.href !== window.location.href) window.history.pushState(null, "", url);
+  }
+
   if (loading) {
     return (
-      <div className="space-y-6" aria-busy="true" aria-label="正在加载店铺页面">
-        <div className="mh-card p-6 sm:p-8 animate-pulse space-y-3">
-          <div className="h-5 w-32 rounded-full bg-[var(--mh-subtle)]" />
-          <div className="h-8 w-56 rounded bg-[var(--mh-subtle)]" />
-          <div className="h-4 w-80 max-w-full rounded bg-[var(--mh-subtle)]" />
+      <div className="space-y-5" aria-busy="true" aria-label="正在加载店铺页面">
+        <div className="mh-card p-6 space-y-3">
+          <div className="h-5 w-32 rounded-[var(--mh-radius-control)] bg-[var(--mh-subtle)]" />
+          <div className="h-7 w-56 rounded-[var(--mh-radius-control)] bg-[var(--mh-subtle)]" />
+          <div className="h-4 w-80 max-w-full rounded-[var(--mh-radius-control)] bg-[var(--mh-subtle)]" />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {Array.from({ length: 4 }).map((_, idx) => (
-            <div key={idx} className="mh-card overflow-hidden animate-pulse">
+            <div key={idx} className="mh-card overflow-hidden">
               <div className="aspect-[4/3] bg-[var(--mh-subtle)]" />
               <div className="p-4 space-y-2">
-                <div className="h-4 w-3/4 rounded bg-[var(--mh-subtle)]" />
-                <div className="h-5 w-1/3 rounded bg-[var(--mh-subtle)]" />
+                <div className="h-4 w-3/4 rounded-[var(--mh-radius-control)] bg-[var(--mh-subtle)]" />
+                <div className="h-5 w-1/3 rounded-[var(--mh-radius-control)] bg-[var(--mh-subtle)]" />
               </div>
             </div>
           ))}
@@ -138,27 +157,24 @@ export default function ShopStorefrontPage({ params }: { params: Promise<{ slug:
   if (error || !booth) {
     const isNotFound = errorCode === "no_booth" || errorCode === "not_found";
     return (
-      <div className="mh-card p-10 text-center space-y-4 max-w-lg mx-auto">
-        <div className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-[var(--mh-danger-tint)] text-[var(--mh-danger)]">
-          {isNotFound ? "404 · 未找到摊位" : "加载受阻"}
+      <div className="mh-card p-8 text-center space-y-4 max-w-md mx-auto">
+        <div className="inline-flex items-center px-2.5 py-0.5 rounded-[var(--mh-radius-control)] text-xs font-medium bg-[var(--mh-danger-tint)] text-[var(--mh-danger)]">
+          {isNotFound ? "404 未找到" : "加载失败"}
         </div>
-        <h1 className="text-lg font-bold text-[var(--mh-ink)]">{error || "店铺不存在或暂未公开"}</h1>
-        <p className="text-xs text-[var(--mh-muted)]">
-          {isNotFound
-            ? `标识为「${slug}」的创作者摊位可能尚未开通、已下线或链接有误。`
-            : "请确认网络与后端服务状态后重试。"}
-        </p>
-        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-          <Link href="/" className="mh-btn-primary mh-focus inline-flex items-center px-5 min-h-[42px] text-xs font-semibold">
-            返回市集首页
+        <h1 className="text-xl font-bold text-[var(--mh-ink)]">
+          {isNotFound ? "店铺不存在或未公开" : error || "暂时无法加载店铺"}
+        </h1>
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <Link href="/" className="mh-btn-primary mh-focus inline-flex items-center px-5 min-h-[38px] text-xs font-medium">
+            返回市集
           </Link>
           {!isNotFound && (
             <button
               type="button"
               onClick={() => setReloadNonce((n) => n + 1)}
-              className="mh-btn-secondary mh-focus inline-flex items-center px-4 min-h-[42px] text-xs font-medium cursor-pointer"
+              className="mh-btn-secondary mh-focus inline-flex items-center px-4 min-h-[38px] text-xs font-medium cursor-pointer"
             >
-              重新加载
+              重试
             </button>
           )}
         </div>
@@ -169,47 +185,49 @@ export default function ShopStorefrontPage({ params }: { params: Promise<{ slug:
   const totalPublicItems = (booth.goods?.length ?? 0) + (booth.bundles?.length ?? 0);
 
   return (
-    <div className="space-y-6">
-      <section className="mh-card p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-5">
-        <div className="space-y-2.5 max-w-2xl">
+    <div className="space-y-5">
+      <section className="mh-storefront-feature mh-card p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
+        <div className="space-y-2 max-w-2xl">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--mh-trust-tint)] text-[var(--mh-trust)]">
-              认证创作者店铺
+            <span className="px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs font-medium bg-[var(--mh-trust-tint)] text-[var(--mh-trust)]">
+              创作者店铺
             </span>
             <span className="mh-tabular text-xs text-[var(--mh-muted)]">/shop/{booth.slug}</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[var(--mh-ink)]">{booth.name}</h1>
-          <p className="text-sm text-[var(--mh-muted)] leading-relaxed whitespace-pre-line">
-            {booth.notice || "欢迎光临本店，选择下方展会场次查看在售单品与优惠套装。"}
-          </p>
+          <h1 className="text-xl font-bold text-[var(--mh-ink)]">{booth.name}</h1>
+          {booth.notice && (
+            <p className="text-sm text-[var(--mh-muted)] leading-relaxed whitespace-pre-line">
+              {booth.notice}
+            </p>
+          )}
         </div>
-        <div className="flex flex-wrap gap-3 shrink-0 text-xs">
-          <div className="rounded-[12px] bg-[var(--mh-subtle)] px-4 py-3 text-center min-w-[92px]">
-            <div className="mh-tabular text-lg font-bold text-[var(--mh-ink)]">{allEvents.length}</div>
-            <div className="text-[var(--mh-muted)]">参展场次</div>
+        <div className="flex flex-wrap gap-2.5 shrink-0 text-xs">
+          <div className="rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] px-4 py-2.5 text-center min-w-[84px]">
+            <div className="mh-tabular text-xl font-bold text-[var(--mh-ink)]">{allEvents.length}</div>
+            <div className="text-[var(--mh-muted)]">活动场次</div>
           </div>
-          <div className="rounded-[12px] bg-[var(--mh-subtle)] px-4 py-3 text-center min-w-[92px]">
-            <div className="mh-tabular text-lg font-bold text-[var(--mh-ink)]">{booth.goods?.length ?? 0}</div>
-            <div className="text-[var(--mh-muted)]">公开单品</div>
+          <div className="rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] px-4 py-2.5 text-center min-w-[84px]">
+            <div className="mh-tabular text-xl font-bold text-[var(--mh-ink)]">{booth.goods?.length ?? 0}</div>
+            <div className="text-[var(--mh-muted)]">在售单品</div>
           </div>
-          <div className="rounded-[12px] bg-[var(--mh-subtle)] px-4 py-3 text-center min-w-[92px]">
-            <div className="mh-tabular text-lg font-bold text-[var(--mh-accent)]">{booth.bundles?.length ?? 0}</div>
-            <div className="text-[var(--mh-muted)]">优惠套装</div>
+          <div className="rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] px-4 py-2.5 text-center min-w-[84px]">
+            <div className="mh-tabular text-xl font-bold text-[var(--mh-accent-text)]">{booth.bundles?.length ?? 0}</div>
+            <div className="text-[var(--mh-muted)]">组合套餐</div>
           </div>
         </div>
       </section>
 
       {allEvents.length > 0 && (
         <section className="space-y-3" aria-label="活动场次筛选">
-          <h2 className="text-sm font-bold text-[var(--mh-ink)]">按展会 / 市集场次查看</h2>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
-              onClick={() => setEventChoice({ slug, eventId: "all" })}
-              className={`mh-focus min-h-[40px] px-4 rounded-full text-xs font-medium cursor-pointer ${
+              onClick={() => selectEvent("all")}
+              aria-pressed={selectedEventId === "all"}
+              className={`mh-focus min-h-[36px] px-3.5 rounded-[var(--mh-radius-inner)] text-xs font-medium transition-colors duration-[250ms] ease-out cursor-pointer ${
                 selectedEventId === "all"
-                  ? "bg-[var(--mh-ink)] text-[#FFFFFF]"
-                  : "bg-[var(--mh-surface)] text-[var(--mh-muted)] border border-[var(--mh-border)]"
+                  ? "bg-[var(--mh-ink)] text-[#ffffff]"
+                  : "bg-[var(--mh-surface)] text-[var(--mh-muted)] border border-[var(--mh-border)] hover:text-[var(--mh-ink)]"
               }`}
             >
               全部场次
@@ -220,15 +238,16 @@ export default function ShopStorefrontPage({ params }: { params: Promise<{ slug:
                 <button
                   key={ev.id}
                   type="button"
-                  onClick={() => setEventChoice({ slug, eventId: ev.id })}
-                  className={`mh-focus min-h-[40px] px-4 rounded-full text-xs font-medium cursor-pointer inline-flex items-center gap-1.5 ${
+                  onClick={() => selectEvent(ev.id)}
+                  aria-pressed={active}
+                  className={`mh-focus min-h-[36px] px-3.5 rounded-[var(--mh-radius-inner)] text-xs font-medium transition-colors duration-[250ms] ease-out cursor-pointer inline-flex items-center gap-1.5 ${
                     active
-                      ? "bg-[var(--mh-ink)] text-[#FFFFFF]"
-                      : "bg-[var(--mh-surface)] text-[var(--mh-muted)] border border-[var(--mh-border)]"
+                      ? "bg-[var(--mh-ink)] text-[#ffffff]"
+                      : "bg-[var(--mh-surface)] text-[var(--mh-muted)] border border-[var(--mh-border)] hover:text-[var(--mh-ink)]"
                   }`}
                 >
                   <span>{ev.name}</span>
-                  <span className="opacity-75">· {eventStatusLabel(ev.status)}</span>
+                  <span className="opacity-75">（{eventStatusLabel(ev.status)}）</span>
                 </button>
               );
             })}
@@ -239,18 +258,19 @@ export default function ShopStorefrontPage({ params }: { params: Promise<{ slug:
             return (
               <div className="mh-card p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="space-y-1">
-                  <div className="font-semibold text-[var(--mh-ink)]">{ev.name}</div>
-                  <div className="text-[var(--mh-muted)]">
-                    {ev.startsOn} ~ {ev.endsOn} · {ev.city} {ev.venue}
+                  <div className="font-semibold text-sm text-[var(--mh-ink)]">{ev.name}</div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[var(--mh-muted)]">
+                    <span className="mh-tabular">{ev.startsOn} – {ev.endsOn}</span>
+                    <span>{ev.city} {ev.venue}</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   {(ev.displayBoothNumber || ev.boothNumber) && (
-                    <span className="px-2.5 py-1 rounded-full bg-[var(--mh-subtle)] font-medium text-[var(--mh-ink)]">
-                      摊位号 {ev.displayBoothNumber || ev.boothNumber}
+                    <span className="px-2.5 py-1 rounded-[var(--mh-radius-control)] bg-[var(--mh-subtle)] font-medium text-[var(--mh-ink)]">
+                      摊位 {ev.displayBoothNumber || ev.boothNumber}
                     </span>
                   )}
-                  <span className="px-2.5 py-1 rounded-full bg-[var(--mh-trust-tint)] font-medium text-[var(--mh-trust)]">
+                  <span className="px-2.5 py-1 rounded-[var(--mh-radius-control)] bg-[var(--mh-trust-tint)] font-medium text-[var(--mh-trust)]">
                     {eventStatusLabel(ev.status)}
                   </span>
                 </div>
@@ -261,16 +281,11 @@ export default function ShopStorefrontPage({ params }: { params: Promise<{ slug:
       )}
 
       {totalPublicItems === 0 ? (
-        <section className="mh-card p-10 text-center space-y-3" aria-label="店铺在售状态">
-          <h2 className="text-base font-bold text-[var(--mh-ink)]">该店铺当前暂无在售场次商品</h2>
-          <p className="text-xs text-[var(--mh-muted)] max-w-md mx-auto leading-relaxed">
-            {allEvents.length > 0
-              ? "当前展示的活动场次已结束或商品尚未上架过审，你可以切换上方场次查看排期，或先逛逛其他认证摊位。"
-              : "店主尚未发布公开在售的展会活动与商品，欢迎稍后再来或先逛逛市集首页。"}
-          </p>
+        <section className="mh-card p-8 text-center space-y-3" aria-label="店铺在售状态">
+          <h2 className="text-sm font-semibold text-[var(--mh-ink)]">暂无在售商品</h2>
           <div className="pt-1">
-            <Link href="/" className="mh-btn-secondary mh-focus inline-flex items-center px-5 min-h-[40px] text-xs font-medium">
-              返回逛市集好物
+            <Link href="/" className="mh-btn-secondary mh-focus inline-flex items-center px-4 min-h-[38px] text-xs font-medium">
+              返回市集
             </Link>
           </div>
         </section>
@@ -278,7 +293,7 @@ export default function ShopStorefrontPage({ params }: { params: Promise<{ slug:
         <>
           {visibleBundles.length > 0 && (
             <section className="space-y-3" aria-label="店铺组合套装">
-              <h2 className="text-base font-bold text-[var(--mh-ink)]">组合优惠套装（{visibleBundles.length}）</h2>
+              <h2 className="text-sm font-semibold text-[var(--mh-ink)]">组合套餐（{visibleBundles.length}）</h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {visibleBundles.map((bundle) => {
                   const soldOut = bundle.remaining <= 0;
@@ -286,26 +301,25 @@ export default function ShopStorefrontPage({ params }: { params: Promise<{ slug:
                     <article key={bundle.bundleListingId} className="mh-card p-4 flex flex-col justify-between gap-3">
                       <div className="flex gap-3">
                         <SafeImg
-                          src={resolveGoodImage(bundle.imageURL, bundle.images, bundle.bundleListingId)}
+                          src={resolveGoodImage(bundle.imageURL, bundle.images)}
                           alt={bundle.name}
-                          fallbackSeed={bundle.bundleListingId}
-                          className="w-20 h-20 rounded-[10px] object-cover bg-[var(--mh-subtle)] shrink-0"
+                          className="w-20 h-20 rounded-[var(--mh-radius-inner)] object-cover bg-[var(--mh-subtle)] shrink-0"
                         />
                         <div className="space-y-1 min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <span className="text-[var(--mh-muted)] truncate">{bundle.eventName}</span>
                             <span
-                              className="mh-tabular px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0"
+                              className="mh-tabular px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs font-medium shrink-0"
                               style={{
                                 backgroundColor: soldOut ? "var(--mh-danger-tint)" : "var(--mh-trust-tint)",
                                 color: soldOut ? "var(--mh-danger)" : "var(--mh-trust)",
                               }}
                             >
-                              {soldOut ? "已售罄" : `余 ${bundle.remaining} 套`}
+                              {soldOut ? "售罄" : `余 ${bundle.remaining} 套`}
                             </span>
                           </div>
-                          <h3 className="text-sm font-bold text-[var(--mh-ink)] line-clamp-2">{bundle.name}</h3>
-                          <div className="mh-tabular text-base font-bold text-[var(--mh-accent)]">
+                          <h3 className="text-sm font-semibold text-[var(--mh-ink)] line-clamp-2">{bundle.name}</h3>
+                          <div className="mh-tabular text-sm font-bold text-[var(--mh-accent-text)]">
                             {bundle.priceLabel || formatMoney(bundle.currency, bundle.unitPriceMinor)}
                           </div>
                         </div>
@@ -314,19 +328,19 @@ export default function ShopStorefrontPage({ params }: { params: Promise<{ slug:
                         <p className="text-xs text-[var(--mh-muted)] line-clamp-2">{bundle.description}</p>
                       )}
                       {bundle.priceTiers && bundle.priceTiers.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 text-[11px]">
+                        <div className="flex flex-wrap gap-1.5 text-xs">
                           {bundle.priceTiers.map((tier) => (
                             <span
                               key={tier.quantity}
-                              className="mh-tabular px-2 py-0.5 rounded-full bg-[var(--mh-accent-tint)] text-[var(--mh-accent)] font-medium"
+                              className="mh-tabular px-2 py-0.5 rounded-[var(--mh-radius-control)] bg-[var(--mh-accent-tint)] text-[var(--mh-accent-text)] font-medium"
                             >
-                              买 {tier.quantity} 套共 {formatMoney(bundle.currency, tier.totalPriceMinor)}
+                              买 {tier.quantity} 套 {formatMoney(bundle.currency, tier.totalPriceMinor)}
                             </span>
                           ))}
                         </div>
                       )}
-                      <div className="rounded-[10px] bg-[var(--mh-subtle)] p-2.5 space-y-1 text-xs">
-                        <div className="font-medium text-[var(--mh-ink)]">套装包含：</div>
+                      <div className="rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] p-2.5 space-y-1 text-xs">
+                        <div className="font-medium text-[var(--mh-ink)]">包含商品</div>
                         {bundle.components.map((c, idx) => (
                           <div key={`${c.name}-${idx}`} className="flex items-center justify-between text-[var(--mh-muted)]">
                             <span className="truncate">{c.name}</span>
@@ -342,37 +356,42 @@ export default function ShopStorefrontPage({ params }: { params: Promise<{ slug:
           )}
 
           <section className="space-y-3" aria-label="店铺在售单品">
-            <h2 className="text-base font-bold text-[var(--mh-ink)]">在售作品（{visibleGoods.length}）</h2>
+            <h2 className="text-sm font-semibold text-[var(--mh-ink)]">在售商品（{visibleGoods.length}）</h2>
             {visibleGoods.length === 0 ? (
               <div className="mh-card p-8 text-center space-y-3">
-                <p className="text-sm text-[var(--mh-muted)]">当前所选场次暂无公开在售单品</p>
+                <p className="text-sm text-[var(--mh-muted)]">当前场次暂无在售单品</p>
                 {selectedEventId !== "all" && (
                   <button
                     type="button"
-                    onClick={() => setEventChoice({ slug, eventId: "all" })}
-                    className="mh-btn-secondary mh-focus px-4 min-h-[38px] text-xs font-medium cursor-pointer"
+                    onClick={() => selectEvent("all")}
+                    className="mh-btn-secondary mh-focus px-4 min-h-[36px] text-xs font-medium cursor-pointer"
                   >
-                    查看全部场次商品
+                    查看全部场次
                   </button>
                 )}
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {visibleGoods.map((good) => (
-                  <article key={good.listingId} className="mh-card mh-card-interactive overflow-hidden flex flex-col">
+                  <article
+                    key={good.listingId}
+                    ref={good.listingId === requestedListingId ? linkedListing : undefined}
+                    data-linked-listing={good.listingId === requestedListingId ? "true" : undefined}
+                    className="mh-card mh-card-interactive overflow-hidden flex flex-col"
+                  >
                     <button
                       type="button"
                       onClick={() => setSelectedGood({ ...good, shopName: booth.name, shopSlug: booth.slug })}
+                      aria-label={`查看${good.name}详情`}
                       className="mh-focus aspect-[4/3] bg-[var(--mh-subtle)] overflow-hidden cursor-pointer relative"
                     >
                       <SafeImg
-                        src={resolveGoodImage(good.imageURL, good.images, good.goodId || good.name)}
+                        src={resolveGoodImage(good.imageURL, good.images)}
                         alt={good.name}
-                        fallbackSeed={good.goodId || good.name}
-                        className="mh-prod-img w-full h-full object-cover"
+                        className="w-full h-full object-cover"
                       />
                       {good.soldOut && (
-                        <span className="absolute top-2.5 right-2.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-black/75 text-white">
+                        <span className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs font-medium bg-[#1c2024]/80 text-[#ffffff]">
                           售罄
                         </span>
                       )}
@@ -382,24 +401,24 @@ export default function ShopStorefrontPage({ params }: { params: Promise<{ slug:
                         <div className="text-xs text-[var(--mh-muted)]">{good.eventName}</div>
                         <h3 className="text-sm font-semibold text-[var(--mh-ink)] line-clamp-2">{good.name}</h3>
                         {good.priceTiers && good.priceTiers.length > 0 && (
-                          <div className="text-[11px] font-medium text-[var(--mh-trust)]">
-                            含 {good.priceTiers.length} 档多件阶梯优惠
+                          <div className="text-xs font-medium text-[var(--mh-trust)]">
+                            含 {good.priceTiers.length} 档阶梯优惠
                           </div>
                         )}
                       </div>
-                      <div className="flex items-center justify-between pt-2 border-t border-[var(--mh-border)]/70">
+                      <div className="flex items-center justify-between pt-2.5 border-t border-[var(--mh-border)]">
                         <div>
-                          <div className="mh-tabular text-base font-bold text-[var(--mh-accent)]">
+                          <div className="mh-tabular text-sm font-bold text-[var(--mh-accent-text)]">
                             {good.priceLabel || formatMoney(good.currency, good.unitPriceMinor)}
                           </div>
-                          <div className="mh-tabular text-[11px] text-[var(--mh-muted)]">
-                            {good.soldOut ? "暂时无货" : `余 ${good.remaining} 件`}
+                          <div className="mh-tabular text-xs text-[var(--mh-muted)]">
+                            {good.soldOut ? "无货" : `余 ${good.remaining} 件`}
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => setSelectedGood({ ...good, shopName: booth.name, shopSlug: booth.slug })}
-                          className="mh-btn-secondary mh-focus min-h-[38px] px-3.5 text-xs font-medium cursor-pointer"
+                          className="mh-btn-secondary mh-focus min-h-[34px] px-3 text-xs font-medium cursor-pointer"
                         >
                           详情
                         </button>

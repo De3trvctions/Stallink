@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMarketplace } from "@/components/marketplace-provider";
 import * as api from "@/lib/api";
 import { roleLabel } from "@/lib/format";
+import { supportUrl } from "@/lib/support";
 
 const ROLE_LANDING: Record<string, string> = {
   platform_admin: "/platform",
@@ -93,7 +94,8 @@ export default function LoginPage() {
           ? `欢迎回来，${loggedInUser.displayName || loggedInUser.loginName}`
           : "顾客账号已创建并自动登录",
       );
-      router.push(ROLE_LANDING[loggedInUser.role] ?? "/");
+      const next = new URLSearchParams(window.location.search).get("next");
+      router.push(next === "/me" ? "/me" : (ROLE_LANDING[loggedInUser.role] ?? "/"));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "提交失败，请检查输入");
     } finally {
@@ -109,63 +111,55 @@ export default function LoginPage() {
       {!loadingUser && user && (
         <section
           aria-label="当前登录状态"
-          className="mh-card p-4 sm:p-5 border-[var(--mh-trust)]/35 bg-[var(--mh-surface)] space-y-3"
+          className="mh-card p-4 border-[var(--mh-trust-border)] bg-[var(--mh-surface)] space-y-3"
         >
-          <div className="flex items-start justify-between gap-2">
-            <div className="space-y-0.5 min-w-0">
-              <div className="text-xs font-semibold text-[var(--mh-trust)]">当前已登录会话</div>
-              <div className="text-sm font-bold text-[var(--mh-ink)] truncate">
-                {user.displayName || user.loginName}
-                <span className="ml-2 font-normal text-xs text-[var(--mh-muted)]">
-                  （{roleLabel(user.role)} · {user.loginName}）
-                </span>
-              </div>
+          <div className="space-y-0.5 min-w-0">
+            <div className="text-xs font-medium text-[var(--mh-trust)]">当前已登录</div>
+            <div className="flex flex-wrap items-baseline gap-2 text-sm font-semibold text-[var(--mh-ink)]">
+              <span className="truncate">{user.displayName || user.loginName}</span>
+              <span className="font-normal text-xs text-[var(--mh-muted)]">
+                {roleLabel(user.role)}（{user.loginName}）
+              </span>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href={currentLanding}
-              className="mh-btn-primary mh-focus min-h-[38px] px-4 text-xs font-semibold inline-flex items-center"
+              className="mh-btn-primary mh-focus min-h-[36px] px-4 text-xs font-medium inline-flex items-center"
             >
               {currentCtaLabel}
             </Link>
             <Link
               href="/me"
-              className="mh-btn-secondary mh-focus min-h-[38px] px-3.5 text-xs font-medium inline-flex items-center"
+              className="mh-btn-secondary mh-focus min-h-[36px] px-3.5 text-xs font-medium inline-flex items-center"
             >
               账号资料
             </Link>
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="mh-focus min-h-[38px] px-3.5 rounded-full border border-[var(--mh-border)] text-xs font-medium text-[var(--mh-muted)] hover:text-[var(--mh-ink)] hover:bg-[var(--mh-subtle)] cursor-pointer"
+              className="mh-focus min-h-[36px] px-3.5 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs font-medium text-[var(--mh-muted)] hover:text-[var(--mh-ink)] hover:bg-[var(--mh-subtle)] transition-colors duration-[250ms] ease-out cursor-pointer"
             >
-              退出当前账号
+              退出
             </button>
           </div>
         </section>
       )}
 
-      <div className="mh-card p-6 sm:p-8 space-y-5">
-        <div className="space-y-1.5">
-          <div className="text-xs font-semibold text-[var(--mh-accent)]">集市坊统一通行证</div>
-          <h1 className="text-2xl font-bold text-[var(--mh-ink)]">
-            {mode === "login" ? "登录集市坊" : "注册顾客账号"}
-          </h1>
-          <p className="text-xs text-[var(--mh-muted)]">
-            支持顾客、现场销售员、店主与平台管理员按各自权限进入对应工作台。
-          </p>
-        </div>
+      <div className="mh-card p-6 space-y-5">
+        <h1 className="text-xl font-bold text-[var(--mh-ink)]">
+          {mode === "login" ? "登录" : "注册顾客账号"}
+        </h1>
 
-        <div className="grid grid-cols-2 p-1 rounded-full bg-[var(--mh-subtle)]">
+        <div className="grid grid-cols-2 p-1 rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)]">
           <button
             type="button"
             onClick={() => {
               setMode("login");
               setErrorMsg("");
             }}
-            className={`mh-focus min-h-[38px] rounded-full text-xs font-semibold cursor-pointer transition-colors ${
-              mode === "login" ? "bg-[var(--mh-surface)] text-[var(--mh-ink)] shadow-xs" : "text-[var(--mh-muted)]"
+            className={`mh-focus min-h-[36px] rounded-[var(--mh-radius-control)] text-xs font-semibold cursor-pointer transition-colors duration-[250ms] ease-out ${
+              mode === "login" ? "bg-[var(--mh-surface)] text-[var(--mh-ink)] border border-[var(--mh-border)]" : "text-[var(--mh-muted)]"
             }`}
           >
             账号登录
@@ -176,17 +170,17 @@ export default function LoginPage() {
               setMode("register");
               setErrorMsg("");
             }}
-            className={`mh-focus min-h-[38px] rounded-full text-xs font-semibold cursor-pointer transition-colors ${
-              mode === "register" ? "bg-[var(--mh-surface)] text-[var(--mh-ink)] shadow-xs" : "text-[var(--mh-muted)]"
+            className={`mh-focus min-h-[36px] rounded-[var(--mh-radius-control)] text-xs font-semibold cursor-pointer transition-colors duration-[250ms] ease-out ${
+              mode === "register" ? "bg-[var(--mh-surface)] text-[var(--mh-ink)] border border-[var(--mh-border)]" : "text-[var(--mh-muted)]"
             }`}
           >
-            注册顾客账号
+            注册账号
           </button>
         </div>
 
         <form noValidate onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
           <div className="space-y-1">
-            <label htmlFor="auth-login-name" className="text-xs font-medium text-[var(--mh-ink)] block">
+            <label htmlFor="auth-login-name" className="text-xs font-medium text-[var(--mh-muted)] block">
               登录账号
             </label>
             <input
@@ -201,13 +195,13 @@ export default function LoginPage() {
                 setLoginName(e.target.value);
                 if (errorMsg) setErrorMsg("");
               }}
-              placeholder="3–32 位字符，不含空格（如 alpha-boss）"
-              className="mh-focus w-full h-11 px-3 rounded-[10px] border border-[var(--mh-border)] bg-[var(--mh-surface)] text-sm text-[var(--mh-ink)]"
+              placeholder="3–32 位字符，不含空格"
+              className="mh-focus w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] bg-[var(--mh-surface)] text-sm text-[var(--mh-ink)]"
             />
           </div>
 
           <div className="space-y-1">
-            <label htmlFor="auth-password" className="text-xs font-medium text-[var(--mh-ink)] block">
+            <label htmlFor="auth-password" className="text-xs font-medium text-[var(--mh-muted)] block">
               登录密码
             </label>
             <input
@@ -223,15 +217,15 @@ export default function LoginPage() {
                 if (errorMsg) setErrorMsg("");
               }}
               placeholder="8–72 位密码"
-              className="mh-focus w-full h-11 px-3 rounded-[10px] border border-[var(--mh-border)] bg-[var(--mh-surface)] text-sm text-[var(--mh-ink)]"
+              className="mh-focus w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] bg-[var(--mh-surface)] text-sm text-[var(--mh-ink)]"
             />
           </div>
 
           {mode === "register" && (
             <>
               <div className="space-y-1">
-                <label htmlFor="auth-display-name" className="text-xs font-medium text-[var(--mh-ink)] block">
-                  称呼 / 昵称
+                <label htmlFor="auth-display-name" className="text-xs font-medium text-[var(--mh-muted)] block">
+                  昵称
                 </label>
                 <input
                   id="auth-display-name"
@@ -243,12 +237,12 @@ export default function LoginPage() {
                     setDisplayName(e.target.value);
                     if (errorMsg) setErrorMsg("");
                   }}
-                  placeholder="例如：阿晨（最多 80 字）"
-                  className="mh-focus w-full h-11 px-3 rounded-[10px] border border-[var(--mh-border)] bg-[var(--mh-surface)] text-sm text-[var(--mh-ink)]"
+                  placeholder="最多 80 字"
+                  className="mh-focus w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] bg-[var(--mh-surface)] text-sm text-[var(--mh-ink)]"
                 />
               </div>
               <div className="space-y-1">
-                <label htmlFor="auth-contact" className="text-xs font-medium text-[var(--mh-ink)] block">
+                <label htmlFor="auth-contact" className="text-xs font-medium text-[var(--mh-muted)] block">
                   联系方式（选填）
                 </label>
                 <input
@@ -260,8 +254,8 @@ export default function LoginPage() {
                     setContact(e.target.value);
                     if (errorMsg) setErrorMsg("");
                   }}
-                  placeholder="微信号、邮箱或手机号（最多 120 字）"
-                  className="mh-focus w-full h-11 px-3 rounded-[10px] border border-[var(--mh-border)] bg-[var(--mh-surface)] text-sm text-[var(--mh-ink)]"
+                  placeholder="微信号、邮箱或手机号"
+                  className="mh-focus w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] bg-[var(--mh-surface)] text-sm text-[var(--mh-ink)]"
                 />
               </div>
             </>
@@ -270,7 +264,7 @@ export default function LoginPage() {
           {errorMsg && (
             <div
               role="alert"
-              className="rounded-[10px] p-3 text-xs font-medium bg-[var(--mh-danger-tint)] text-[var(--mh-danger)]"
+              className="rounded-[var(--mh-radius-inner)] p-3 text-xs font-medium bg-[var(--mh-danger-tint)] text-[var(--mh-danger)]"
             >
               {errorMsg}
             </div>
@@ -279,18 +273,37 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="mh-btn-primary mh-focus w-full min-h-[44px] text-sm font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            className="mh-btn-primary mh-focus w-full min-h-[40px] text-sm font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {submitting ? "正在提交..." : mode === "login" ? "登录系统" : "完成注册并登录"}
+            {submitting ? "提交中..." : mode === "login" ? "登录" : "注册并登录"}
           </button>
         </form>
 
+        {mode === "login" && (
+          <details className="rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] px-3 text-xs text-[var(--mh-ink)]">
+            <summary className="mh-focus min-h-[38px] cursor-pointer py-2.5 font-medium">忘记密码？</summary>
+            <div className="space-y-2 pb-3 text-xs leading-relaxed text-[var(--mh-muted)]">
+              <p>销售员请联系店主在「商家工作台 → 销售账号」重置密码。</p>
+              <p>
+                {supportUrl
+                  ? "顾客或店主请联系平台支持，告知登录账号或店铺名称（请勿发送密码）。"
+                  : "通过活动主办方领取账号的用户，请联系原报名渠道协助处理。"}
+              </p>
+              {supportUrl && (
+                <a href={supportUrl} className="mh-focus inline-flex items-center font-medium text-[var(--mh-accent-text)] underline">
+                  联系平台支持
+                </a>
+              )}
+            </div>
+          </details>
+        )}
+
         <div className="pt-3 border-t border-[var(--mh-border)] flex items-center justify-between text-xs text-[var(--mh-muted)]">
           <Link href="/" className="mh-focus hover:text-[var(--mh-ink)]">
-            返回市集首页
+            返回市集
           </Link>
-          <Link href="/onboard" className="mh-focus text-[var(--mh-accent)] font-medium hover:underline">
-            创作者开店说明 →
+          <Link href="/onboard" className="mh-focus text-[var(--mh-accent-text)] font-medium hover:underline">
+            创作者入驻
           </Link>
         </div>
       </div>

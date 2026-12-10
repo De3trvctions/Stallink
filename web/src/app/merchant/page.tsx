@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { MerchantDailyReport, type DailyReportState } from "@/components/merchant-daily-report";
 import { SafeImg } from "@/components/safe-img";
 import { useMarketplace } from "@/components/marketplace-provider";
+import { useModalFocus } from "@/components/use-modal-focus";
 import * as api from "@/lib/api";
 import {
   eventStatusLabel,
@@ -28,15 +31,18 @@ import type {
   StaffOrder,
 } from "@/lib/types";
 
-type TabId =
-  | "events"
-  | "goods"
-  | "bundles"
-  | "orders"
-  | "reports"
-  | "paycodes"
-  | "sales"
-  | "settings";
+const MERCHANT_SECTIONS = [
+  { id: "events", label: "活动场次" },
+  { id: "goods", label: "商品与库存" },
+  { id: "bundles", label: "组合套餐" },
+  { id: "orders", label: "订单记录" },
+  { id: "reports", label: "销售日报与导出" },
+  { id: "paycodes", label: "收款方式" },
+  { id: "sales", label: "销售账号" },
+  { id: "settings", label: "店铺资料与操作留痕" },
+] as const;
+
+type TabId = (typeof MERCHANT_SECTIONS)[number]["id"];
 
 type TierDraftRow = {
   quantity: string;
@@ -58,6 +64,47 @@ type BundleComponentDraft = {
 };
 
 const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const MAX_BUNDLE_COMPONENT_QUANTITY = 100;
+const MAX_BUNDLE_COVER_BYTES = 6 * 1024 * 1024;
+
+function MerchantField({
+  label,
+  children,
+  className = "",
+}: {
+  label: string;
+  children: React.ReactElement<{ id?: string }>;
+  className?: string;
+}) {
+  const id = useId();
+  return (
+    <div className={`grid min-w-0 gap-1 text-xs text-[var(--mh-muted)] ${className}`}>
+      <label htmlFor={id}>{label}</label>
+      {React.cloneElement(children, { id })}
+    </div>
+  );
+}
+
+function bundleGoodsForEvent(goods: ShopGood[], eventId: string) {
+  return goods.filter((good) =>
+    good.listings.some((listing) => listing.eventId === eventId && listing.isListed),
+  );
+}
+
+function bundleComponentIssue(
+  name: string,
+  quantity: number,
+  remaining?: number,
+  reviewStatus?: string,
+  isListed?: boolean,
+) {
+  if (isListed === false) return `「${name}」未在本场上架`;
+  if (reviewStatus && reviewStatus !== "approved") return `「${name}」${reviewStatusLabel(reviewStatus)}`;
+  if (remaining !== undefined && remaining < quantity) {
+    return `「${name}」可用库存 ${remaining} 件，每套需要 ${quantity} 件`;
+  }
+  return "";
+}
 
 function minorToInputString(minor: number): string {
   return (minor / 100).toFixed(2);
@@ -106,8 +153,25 @@ function validateImageFiles(files: File[], maxCount: number): { valid: File[]; e
 }
 
 export default function MerchantConsolePage() {
+  return (
+    <Suspense fallback={<MerchantLoading />}>
+      <MerchantConsole />
+    </Suspense>
+  );
+}
+
+function MerchantLoading() {
+  return (
+    <div className="mh-card p-10 text-center text-sm text-[var(--mh-muted)]">
+      正在加载商家工作台...
+    </div>
+  );
+}
+
+function MerchantConsole() {
   const { user, loadingUser, showToast } = useMarketplace();
-  const [tab, setTab] = useState<TabId>("events");
+  const requestedTab = useSearchParams().get("tab");
+  const tab = MERCHANT_SECTIONS.find(({ id }) => id === requestedTab)?.id ?? "events";
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [workspaceError, setWorkspaceError] = useState("");
 
@@ -126,6 +190,12 @@ export default function MerchantConsolePage() {
   const [orderPage, setOrderPage] = useState(1);
   const [orderHasMore, setOrderHasMore] = useState(false);
   const [ordersLoading, setOrdersLoading] = useState(false);
+  const [orderToCancel, setOrderToCancel] = useState<StaffOrder | null>(null);
+  const [cancellingOrderId, setCancellingOrderId] = useState("");
+  const cancelOrderModal = useModalFocus<HTMLDivElement>(
+    tab === "orders" && Boolean(orderToCancel),
+    () => setOrderToCancel(null),
+  );
 
   // Audit (decoupled from loadAll)
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
@@ -138,11 +208,12 @@ export default function MerchantConsolePage() {
   // Reports
   const [reportToday, setReportToday] = useState("");
   const [reportTimezone, setReportTimezone] = useState("");
-  const [reportDate, setReportDate] = useState("");
-  const [report, setReport] = useState<DailyReport | null>(null);
-  const [reportNotGenerated, setReportNotGenerated] = useState(false);
-  const [reportError, setReportError] = useState("");
-  const [reportLoading, setReportLoading] = useState(false);
+  const [selectedReportDate, setSelectedReportDate] = useState<string | null>(null);
+  const reportDate = selectedReportDate ?? reportToday;
+  const [reportState, setReportState] = useState<DailyReportState | null>(null);
+  const currentReport = reportState?.date === reportDate ? reportState : null;
+  const latestReportRequest = useRef(0);
+  const reportGenerations = useRef(new Map<string, Promise<DailyReport>>());
 
   // Events form
   const [eventForm, setEventForm] = useState({
@@ -157,7 +228,8 @@ export default function MerchantConsolePage() {
   });
   const [editingEventId, setEditingEventId] = useState("");
 
-  // Goods create form
+  // Goods create form & filter
+  const [goodEventFilter, setGoodEventFilter] = useState("");
   const [goodForm, setGoodForm] = useState({
     eventId: "",
     name: "",
@@ -170,6 +242,10 @@ export default function MerchantConsolePage() {
 
   // Good editor modal
   const [editingGood, setEditingGood] = useState<ShopGood | null>(null);
+  const goodEditorModal = useModalFocus<HTMLDivElement>(
+    tab === "goods" && Boolean(editingGood),
+    () => setEditingGood(null),
+  );
   const [editGoodName, setEditGoodName] = useState("");
   const [editGoodDesc, setEditGoodDesc] = useState("");
   const [editGoodStock, setEditGoodStock] = useState("0");
@@ -183,8 +259,13 @@ export default function MerchantConsolePage() {
 
   // Bundles tab
   const [bundleEventId, setBundleEventId] = useState("");
-  const [bundles, setBundles] = useState<StaffBundle[]>([]);
-  const [bundlesLoading, setBundlesLoading] = useState(false);
+  const [bundleReload, setBundleReload] = useState(0);
+  const [bundleList, setBundleList] = useState<{
+    eventId: string;
+    reload: number;
+    items?: StaffBundle[];
+    error?: string;
+  } | null>(null);
   const [editingBundle, setEditingBundle] = useState<StaffBundle | null>(null);
   const [bundleForm, setBundleForm] = useState({
     name: "",
@@ -196,8 +277,17 @@ export default function MerchantConsolePage() {
     { goodId: "", quantity: "1" },
     { goodId: "", quantity: "1" },
   ]);
-  const [bundleImageMode, setBundleImageMode] = useState<"keep" | "replace" | "clear">("keep");
-  const [bundleFile, setBundleFile] = useState<File | null>(null);
+  const [bundleComponentError, setBundleComponentError] = useState<{
+    row: number;
+    field: "good" | "quantity";
+    message: string;
+  } | null>(null);
+  const [bundleCoverDraft, setBundleCoverDraft] = useState<{ file: File; preview: string } | null>(null);
+  const [clearBundleCover, setClearBundleCover] = useState(false);
+  const [bundleCoverError, setBundleCoverError] = useState("");
+  const bundleCoverInput = useRef<HTMLInputElement>(null);
+  const bundleCoverButton = useRef<HTMLButtonElement>(null);
+  const bundleEditorTitle = useRef<HTMLHeadingElement>(null);
 
   // PayCodes
   const [payForm, setPayForm] = useState({
@@ -232,25 +322,40 @@ export default function MerchantConsolePage() {
   const [submitting, setSubmitting] = useState(false);
   const isShopAdmin = Boolean(user && user.role === "shop_admin");
 
-  const loadReportForDate = useCallback(async (date: string) => {
-    if (!date) return;
-    setReportLoading(true);
-    setReportError("");
-    setReportNotGenerated(false);
+  const requestReport = useCallback(async (date: string, generate = false) => {
+    const pendingGeneration = reportGenerations.current.get(date);
+    if (generate && pendingGeneration) return;
+
+    const request = ++latestReportRequest.current;
+    const generation = generate ? api.generateDailyReport(date) : pendingGeneration;
+    if (generate && generation) reportGenerations.current.set(date, generation);
+    setReportState({ date, status: generation ? "generating" : "loading" });
     try {
-      const rep = await api.fetchDailyReport(date);
-      setReport(rep);
+      const result = await (generation ?? api.fetchDailyReport(date));
+      if (request !== latestReportRequest.current) return;
+      if (result.date !== date) throw new Error(`${date} 日报的返回日期不一致，请重试。`);
+      setReportState({ date, status: "ready", report: result });
+      if (generate) showToast(`${date} 日报已生成`);
     } catch (err) {
-      setReport(null);
-      if (err instanceof api.ApiError && err.status === 404 && err.code === "report_not_generated") {
-        setReportNotGenerated(true);
+      if (request !== latestReportRequest.current) return;
+      if (!generation && err instanceof api.ApiError && err.status === 404 && err.code === "report_not_generated") {
+        setReportState({ date, status: "missing" });
       } else {
-        setReportError(err instanceof Error ? err.message : "读取日报失败");
+        const fallback = generation ? "生成日报失败" : "读取日报失败";
+        setReportState({ date, status: "error", message: err instanceof Error ? err.message : fallback });
       }
     } finally {
-      setReportLoading(false);
+      if (generate) reportGenerations.current.delete(date);
     }
-  }, []);
+  }, [showToast]);
+
+  useEffect(() => {
+    if (loadingUser || !isShopAdmin || !reportDate) return;
+    void requestReport(reportDate);
+    return () => {
+      latestReportRequest.current += 1;
+    };
+  }, [loadingUser, isShopAdmin, reportDate, requestReport]);
 
   const refreshCoreData = useCallback(async () => {
     setWorkspaceError("");
@@ -282,7 +387,7 @@ export default function MerchantConsolePage() {
       setWorkspaceError(msg);
       showToast(msg);
     }
-  }, [showToast]);
+  }, [showToast, setShopForm]);
 
   const refreshOrders = useCallback(async () => {
     setOrdersLoading(true);
@@ -319,25 +424,6 @@ export default function MerchantConsolePage() {
       setAuditLoading(false);
     }
   }, [debouncedAuditSearch, auditPage, showToast]);
-
-  const refreshBundles = useCallback(
-    async (targetEventId: string) => {
-      if (!targetEventId) {
-        setBundles([]);
-        return;
-      }
-      setBundlesLoading(true);
-      try {
-        const res = await api.fetchStaffBundles(targetEventId);
-        setBundles(res || []);
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : "加载组合套餐失败");
-      } finally {
-        setBundlesLoading(false);
-      }
-    },
-    [showToast],
-  );
 
   // Initial load (async IIFE to comply with react-hooks/set-state-in-effect)
   useEffect(() => {
@@ -377,29 +463,6 @@ export default function MerchantConsolePage() {
         setSales(salesRes);
         setReportToday(todayRes.today || "");
         setReportTimezone(todayRes.timezone || "");
-        if (todayRes.today) {
-          setReportDate((cur) => cur || todayRes.today);
-          try {
-            const rep = await api.fetchDailyReport(todayRes.today);
-            if (active) {
-              setReport(rep);
-              setReportNotGenerated(false);
-              setReportError("");
-            }
-          } catch (repErr) {
-            if (!active) return;
-            setReport(null);
-            if (
-              repErr instanceof api.ApiError &&
-              repErr.status === 404 &&
-              repErr.code === "report_not_generated"
-            ) {
-              setReportNotGenerated(true);
-            } else {
-              setReportError(repErr instanceof Error ? repErr.message : "读取日报失败");
-            }
-          }
-        }
       } catch (err) {
         if (active) {
           const msg = err instanceof Error ? err.message : "加载商家工作台失败";
@@ -489,33 +552,52 @@ export default function MerchantConsolePage() {
 
   // Fetch bundles when bundleEventId changes
   useEffect(() => {
-    if (loadingUser || !isShopAdmin || !bundleEventId) return;
+    if (loadingUser || !isShopAdmin || tab !== "bundles" || !bundleEventId) return;
     let active = true;
     void (async () => {
-      setBundlesLoading(true);
       try {
-        const res = await api.fetchStaffBundles(bundleEventId);
-        if (active) setBundles(res || []);
+        const [items, currentGoods] = await Promise.all([
+          api.fetchStaffBundles(bundleEventId),
+          api.fetchStaffGoods(),
+        ]);
+        if (active) {
+          setGoods(currentGoods);
+          setBundleList({ eventId: bundleEventId, reload: bundleReload, items });
+        }
       } catch (err) {
-        if (active) showToast(err instanceof Error ? err.message : "加载组合套餐失败");
-      } finally {
-        if (active) setBundlesLoading(false);
+        if (active) {
+          setBundleList({
+            eventId: bundleEventId,
+            reload: bundleReload,
+            error: err instanceof Error ? err.message : "加载组合套餐失败",
+          });
+        }
       }
     })();
     return () => {
       active = false;
     };
-  }, [loadingUser, isShopAdmin, bundleEventId, showToast]);
+  }, [loadingUser, isShopAdmin, tab, bundleEventId, bundleReload]);
 
-  // Escape key closes Good Editor modal
   useEffect(() => {
-    if (!editingGood) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setEditingGood(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editingGood]);
+    if (bundleCoverDraft) return () => URL.revokeObjectURL(bundleCoverDraft.preview);
+  }, [bundleCoverDraft]);
+
+  useEffect(() => {
+    function dismissDialogs() {
+      setEditingGood(null);
+      setOrderToCancel(null);
+    }
+    window.addEventListener("popstate", dismissDialogs);
+    return () => window.removeEventListener("popstate", dismissDialogs);
+  }, []);
+
+  function selectTab(nextTab: TabId) {
+    if (tab === nextTab) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", nextTab);
+    window.history.pushState(null, "", url);
+  }
 
   function resetEventForm() {
     setEditingEventId("");
@@ -835,16 +917,40 @@ export default function MerchantConsolePage() {
   function resetBundleForm() {
     setEditingBundle(null);
     setBundleForm({ name: "", description: "", price: "45.00", isListed: true });
+    setBundleComponentError(null);
     setBundleComponents([
-      { goodId: goods[0]?.id || "", quantity: "1" },
-      { goodId: goods[1]?.id || goods[0]?.id || "", quantity: "1" },
+      { goodId: "", quantity: "1" },
+      { goodId: "", quantity: "1" },
     ]);
-    setBundleImageMode("keep");
-    setBundleFile(null);
+    setBundleCoverDraft(null);
+    setClearBundleCover(false);
+    setBundleCoverError("");
   }
 
-  function startEditBundle(b: StaffBundle) {
+  function updateBundleComponents(update: (components: BundleComponentDraft[]) => BundleComponentDraft[]) {
+    setBundleComponentError(null);
+    setBundleComponents(update);
+  }
+
+  function changeBundleEvent(eventId: string) {
+    setBundleEventId(eventId);
+    if (editingBundle) {
+      resetBundleForm();
+      return;
+    }
+    const listedGoodIds = new Set(bundleGoodsForEvent(goods, eventId).map((good) => good.id));
+    updateBundleComponents((components) =>
+      components.map((component) =>
+        component.goodId && !listedGoodIds.has(component.goodId)
+          ? { ...component, goodId: "" }
+          : component,
+      ),
+    );
+  }
+
+  function startEditBundle(b: StaffBundle, focusCover = false) {
     setEditingBundle(b);
+    setBundleComponentError(null);
     if (b.eventId) setBundleEventId(b.eventId);
     setBundleForm({
       name: b.name,
@@ -859,12 +965,36 @@ export default function MerchantConsolePage() {
     setBundleComponents(
       mapped.length >= 2 ? mapped : [{ goodId: "", quantity: "1" }, { goodId: "", quantity: "1" }],
     );
-    setBundleImageMode("keep");
-    setBundleFile(null);
+    setBundleCoverDraft(null);
+    setClearBundleCover(false);
+    setBundleCoverError("");
+    requestAnimationFrame(() => {
+      const target = focusCover ? bundleCoverButton.current : bundleEditorTitle.current;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "center" });
+    });
+  }
+
+  function selectBundleCover(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      setBundleCoverError("请选择 JPG、PNG 或 WebP 图片。");
+      return;
+    }
+    if (file.size === 0 || file.size > MAX_BUNDLE_COVER_BYTES) {
+      setBundleCoverError("请选择一张非空且不超过 6 MB 的图片。");
+      return;
+    }
+    setBundleCoverDraft({ file, preview: URL.createObjectURL(file) });
+    setBundleCoverError("");
   }
 
   async function handleSaveBundle(e: React.FormEvent) {
     e.preventDefault();
+    setBundleComponentError(null);
+    setBundleCoverError("");
     if (!bundleEventId) {
       showToast("请先选择所属活动场次");
       return;
@@ -880,47 +1010,47 @@ export default function MerchantConsolePage() {
       return;
     }
     if (bundleComponents.length < 2 || bundleComponents.length > 20) {
-      showToast("组合套餐须包含 2 至 20 种单品");
+      showToast("套餐需要 2 到 20 种不同的商品");
       return;
     }
-    const seenGoods = new Set<string>();
+    const selectedRows = new Map<string, number>();
     const parsedComponents: { goodId: string; quantity: number }[] = [];
-    for (const comp of bundleComponents) {
+    for (const [index, comp] of bundleComponents.entries()) {
+      const row = index + 1;
       if (!comp.goodId) {
-        showToast("请为每行套餐组成选择对应商品");
+        setBundleComponentError({ row, field: "good", message: `请选择第 ${row} 行的商品。` });
         return;
       }
-      if (seenGoods.has(comp.goodId)) {
-        showToast("套餐内同一商品请合并为一行并调整数量");
+      if (!bundleGoodsById.has(comp.goodId)) {
+        setBundleComponentError({
+          row,
+          field: "good",
+          message: `第 ${row} 行的商品没有在这场活动上架，请换一种商品。`,
+        });
         return;
       }
-      seenGoods.add(comp.goodId);
+      const previousRow = selectedRows.get(comp.goodId);
+      if (previousRow !== undefined) {
+        setBundleComponentError({
+          row,
+          field: "good",
+          message: `第 ${row} 行和第 ${previousRow} 行选的是同一种商品，请给第 ${row} 行换一种。`,
+        });
+        return;
+      }
+      selectedRows.set(comp.goodId, row);
       const q = Number(comp.quantity);
-      if (!Number.isInteger(q) || q < 1) {
-        showToast("套餐内每种商品数量须为大于等于 1 的整数");
+      if (!Number.isInteger(q) || q < 1 || q > MAX_BUNDLE_COMPONENT_QUANTITY) {
+        showBundleQuantityError(row);
         return;
       }
       parsedComponents.push({ goodId: comp.goodId, quantity: q });
     }
 
-    if (bundleFile) {
-      const check = validateImageFiles([bundleFile], 1);
-      if (check.error) {
-        showToast(check.error);
-        return;
-      }
-    }
-
     setSubmitting(true);
     try {
+      const coverFiles = bundleCoverDraft ? [bundleCoverDraft.file] : [];
       if (editingBundle) {
-        const replaceImages = bundleImageMode !== "keep";
-        if (bundleImageMode === "replace" && !bundleFile) {
-          showToast("请选择要替换的封面图片，或选择“保持原图 / 清空封面图”");
-          setSubmitting(false);
-          return;
-        }
-        const filesToSend = bundleImageMode === "replace" && bundleFile ? [bundleFile] : [];
         await api.updateStaffBundle(
           editingBundle.bundleId,
           {
@@ -932,9 +1062,9 @@ export default function MerchantConsolePage() {
             priceTiers: [],
             isListed: bundleForm.isListed,
             expectedRevision: editingBundle.revision ?? 1,
-            replaceImages,
+            replaceImages: clearBundleCover || coverFiles.length > 0,
           },
-          filesToSend,
+          coverFiles,
         );
         showToast("套餐已更新，审核状态已重置为待审核");
       } else {
@@ -948,23 +1078,36 @@ export default function MerchantConsolePage() {
             priceTiers: [],
             isListed: bundleForm.isListed,
           },
-          bundleFile ? [bundleFile] : [],
+          coverFiles,
         );
         showToast("组合套餐已创建");
       }
       resetBundleForm();
-      await refreshBundles(bundleEventId);
+      setBundleReload((current) => current + 1);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "保存套餐失败");
+      if (bundleCoverDraft && err instanceof api.ApiError && err.code === "image_storage_failed") {
+        setBundleCoverError("封面上传暂时不可用。可以稍后重试，或移除新选的图片再保存。");
+      } else if (bundleCoverDraft && err instanceof api.ApiError && (err.code === "invalid_image" || err.code === "image_limit")) {
+        setBundleCoverError("这张图无法用作封面。请选择不超过 6 MB 的 JPG、PNG 或 WebP 图片。");
+      } else {
+        showToast(err instanceof Error ? err.message : "保存套餐失败");
+      }
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function handleOrderAction(orderId: string, action: "fulfill" | "cancel" | "refund") {
+  function showBundleQuantityError(row: number) {
+    setBundleComponentError({
+      row,
+      field: "quantity",
+      message: `第 ${row} 行的数量请填 1 到 ${MAX_BUNDLE_COMPONENT_QUANTITY} 之间的整数。`,
+    });
+  }
+
+  async function handleOrderAction(orderId: string, action: "fulfill" | "refund") {
     try {
       if (action === "fulfill") await api.fulfillStaffOrder(orderId);
-      else if (action === "cancel") await api.cancelStaffOrder(orderId);
       else await api.refundConfirmStaffOrder(orderId);
       await Promise.all([refreshOrders(), refreshCoreData()]);
       showToast("订单状态已更新");
@@ -973,20 +1116,19 @@ export default function MerchantConsolePage() {
     }
   }
 
-  async function handleGenerateReport() {
-    if (!reportDate) return;
-    setReportLoading(true);
-    setReportError("");
-    setReportNotGenerated(false);
+  async function confirmOrderCancel() {
+    if (!orderToCancel || cancellingOrderId) return;
+    const orderId = orderToCancel.id;
+    setCancellingOrderId(orderId);
+    setOrderToCancel(null);
     try {
-      const rep = await api.generateDailyReport(reportDate);
-      setReport(rep);
-      showToast(`${reportDate} 日报已生成`);
+      const cancelled = await api.cancelStaffOrder(orderId);
+      await Promise.all([refreshOrders(), refreshCoreData()]);
+      showToast(cancelled.status === "refund_required" ? "订单已转为待退款处理" : "订单已取消");
     } catch (err) {
-      setReportError(err instanceof Error ? err.message : "生成日报失败");
-      showToast(err instanceof Error ? err.message : "生成日报失败");
+      showToast(err instanceof Error ? err.message : "取消订单失败");
     } finally {
-      setReportLoading(false);
+      setCancellingOrderId("");
     }
   }
 
@@ -1140,6 +1282,22 @@ export default function MerchantConsolePage() {
     return events.filter((ev) => !existingIds.has(ev.id));
   }, [editingGood, events]);
 
+  const bundleGoods = bundleGoodsForEvent(goods, bundleEventId);
+  const currentBundleList = bundleList?.eventId === bundleEventId && bundleList.reload === bundleReload ? bundleList : null;
+  const bundles = currentBundleList?.items ?? [];
+  const bundleGoodsById = new Map(bundleGoods.map((good) => [good.id, good]));
+  const selectedBundleGoodIds = new Set(bundleComponents.map((component) => component.goodId));
+  const bundleEvent = events.find((event) => event.id === bundleEventId);
+  const originalBundleCover = editingBundle && resolveGoodImage(editingBundle.imageURL, editingBundle.images);
+  const bundleCoverPreview = bundleCoverDraft?.preview || (!clearBundleCover && originalBundleCover) || undefined;
+  const sectionCounts: Partial<Record<TabId, number>> = {
+    events: events.length,
+    goods: goods.length,
+    orders: orders.length,
+    paycodes: payCodes.length,
+    sales: sales.length,
+  };
+
   if (loadingUser) {
     return (
       <div className="mh-card p-10 text-center text-sm text-[var(--mh-muted)]">
@@ -1150,14 +1308,11 @@ export default function MerchantConsolePage() {
 
   if (!user) {
     return (
-      <div className="mh-card p-10 text-center space-y-4 max-w-lg mx-auto">
-        <h1 className="text-lg font-bold text-[var(--mh-ink)]">请先登录店铺管理员账号</h1>
-        <p className="text-xs text-[var(--mh-muted)]">
-          商家经营工作台仅限店铺管理员（shop_admin）访问。
-        </p>
+      <div className="mh-card p-8 text-center space-y-4 max-w-md mx-auto">
+        <h1 className="text-xl font-bold text-[var(--mh-ink)]">请登录店铺管理员账号</h1>
         <Link
           href="/login"
-          className="mh-btn-primary mh-focus inline-flex items-center px-6 min-h-[42px] text-sm font-semibold"
+          className="mh-btn-primary mh-focus inline-flex items-center px-5 min-h-[40px] text-sm font-medium"
         >
           前往登录
         </Link>
@@ -1167,43 +1322,41 @@ export default function MerchantConsolePage() {
 
   if (user.role !== "shop_admin") {
     return (
-      <div className="mh-card p-10 text-center space-y-4 max-w-lg mx-auto">
-        <h1 className="text-lg font-bold text-[var(--mh-ink)]">
-          商家工作台仅限店铺管理员（shop_admin）访问
-        </h1>
+      <div className="mh-card p-8 text-center space-y-4 max-w-md mx-auto">
+        <h1 className="text-xl font-bold text-[var(--mh-ink)]">需要店铺管理员权限</h1>
         <p className="text-xs text-[var(--mh-muted)]">
           {user.role === "sales"
-            ? "您当前是现场销售员账号，请前往「现场开单 POS」进行点选开单与收款核销。"
-            : "当前账号权限不足，如需管理店铺请使用店主账号登录。"}
+            ? "当前为销售员账号，请前往现场开单。"
+            : "请切换为店铺管理员账号后访问。"}
         </p>
         <div className="flex flex-wrap justify-center gap-2">
           {user.role === "sales" && (
             <Link
               href="/counter"
-              className="mh-btn-primary mh-focus inline-flex items-center px-5 min-h-[42px] text-sm font-semibold"
+              className="mh-btn-primary mh-focus inline-flex items-center px-4 min-h-[40px] text-sm font-medium"
             >
-              前往现场开单 (/counter)
+              前往现场开单
             </Link>
           )}
           {user.role === "platform_admin" && (
             <Link
               href="/platform"
-              className="mh-btn-primary mh-focus inline-flex items-center px-5 min-h-[42px] text-sm font-semibold"
+              className="mh-btn-primary mh-focus inline-flex items-center px-4 min-h-[40px] text-sm font-medium"
             >
-              前往平台治理台 (/platform)
+              前往平台治理
             </Link>
           )}
           {user.role === "customer" && (
             <Link
               href="/"
-              className="mh-btn-primary mh-focus inline-flex items-center px-5 min-h-[42px] text-sm font-semibold"
+              className="mh-btn-primary mh-focus inline-flex items-center px-4 min-h-[40px] text-sm font-medium"
             >
-              返回市集首页
+              返回市集
             </Link>
           )}
           <Link
             href="/login"
-            className="mh-btn-secondary mh-focus inline-flex items-center px-5 min-h-[42px] text-sm font-medium"
+            className="mh-btn-secondary mh-focus inline-flex items-center px-4 min-h-[40px] text-sm font-medium"
           >
             切换账号
           </Link>
@@ -1213,11 +1366,11 @@ export default function MerchantConsolePage() {
   }
 
   return (
-    <div className="space-y-6 min-w-0">
+    <div className="space-y-5 min-w-0">
       {workspaceError && (
         <div
           role="alert"
-          className="mh-card p-4 bg-[var(--mh-danger-tint)] border-[var(--mh-danger)] flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--mh-danger)]"
+          className="mh-card p-4 bg-[var(--mh-danger-tint)] border-[var(--mh-danger-border)] flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--mh-danger)]"
         >
           <span className="font-medium">工作台数据加载失败：{workspaceError}</span>
           <button
@@ -1229,200 +1382,206 @@ export default function MerchantConsolePage() {
               void refreshOrders();
               void refreshAudit();
             }}
-            className="mh-btn-secondary mh-focus px-4 min-h-[36px] text-xs font-semibold cursor-pointer disabled:opacity-50"
+            className="mh-btn-secondary mh-focus px-3.5 min-h-[36px] text-xs font-medium cursor-pointer disabled:opacity-50"
           >
-            {workspaceLoading ? "重试中..." : "重试加载"}
+            {workspaceLoading ? "重试中..." : "重试"}
           </button>
         </div>
       )}
 
-      <div className="mh-card p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1 min-w-0">
+      <div className="mh-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--mh-trust-tint)] text-[var(--mh-trust)]">
-              商家经营工作台
-            </span>
+            <h1 className="text-xl font-bold text-[var(--mh-ink)]">
+              {shop?.name || (workspaceLoading ? "加载中..." : "商家工作台")}
+            </h1>
             {shop && (
-              <>
-                <span className="text-xs text-[var(--mh-muted)]">/shop/{shop.slug}</span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
-                    shop.isEnabled
-                      ? "bg-[var(--mh-trust-tint)] text-[var(--mh-trust)]"
-                      : "bg-[var(--mh-danger-tint)] text-[var(--mh-danger)]"
-                  }`}
-                >
-                  {shop.isEnabled ? "店铺正常营业" : "店铺已被停用"}
-                </span>
-              </>
+              <span
+                className={`px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs font-medium ${
+                  shop.isEnabled
+                    ? "bg-[var(--mh-trust-tint)] text-[var(--mh-trust)]"
+                    : "bg-[var(--mh-danger-tint)] text-[var(--mh-danger)]"
+                }`}
+              >
+                {shop.isEnabled ? "营业中" : "已停用"}
+              </span>
             )}
           </div>
-          <h1 className="text-2xl font-bold text-[var(--mh-ink)]">
-            {shop?.name || (workspaceLoading ? "加载店铺资料..." : "店铺管理中心")}
-          </h1>
-          <p className="text-xs text-[var(--mh-muted)]">
-            {shop?.featuredEvent
-              ? `当前主推活动：${shop.featuredEvent.name}`
-              : "按进行中的活动排期展示在售商品"}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--mh-muted)]">
+            {shop && <span>/shop/{shop.slug}</span>}
+            {shop?.featuredEvent && <span>主推活动：{shop.featuredEvent.name}</span>}
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Link
             href="/counter"
-            className="mh-btn-primary mh-focus min-h-[42px] px-5 text-xs font-semibold inline-flex items-center"
+            className="mh-btn-primary mh-focus min-h-[38px] px-4 text-sm font-medium inline-flex items-center"
           >
-            打开现场收银开单 →
+            现场开单
           </Link>
           {shop?.slug && (
             <Link
               href={`/shop/${encodeURIComponent(shop.slug)}`}
-              className="mh-btn-secondary mh-focus min-h-[42px] px-4 text-xs font-medium inline-flex items-center"
+              className="mh-btn-secondary mh-focus min-h-[38px] px-4 text-sm font-medium inline-flex items-center"
             >
-              查看公开店铺主页
+              查看店铺
             </Link>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="mh-card p-4 space-y-1">
-          <div className="text-xs text-[var(--mh-muted)]">活动场次</div>
-          <div className="mh-tabular text-2xl font-bold text-[var(--mh-ink)]">{events.length}</div>
-        </div>
-        <div className="mh-card p-4 space-y-1">
-          <div className="text-xs text-[var(--mh-muted)]">店内商品 SKU / SPU</div>
-          <div className="mh-tabular text-2xl font-bold text-[var(--mh-ink)]">{goods.length}</div>
-        </div>
-        <div className="mh-card p-4 space-y-1">
-          <div className="text-xs text-[var(--mh-muted)]">当前列表订单</div>
-          <div className="mh-tabular text-2xl font-bold text-[var(--mh-accent)]">{orders.length}</div>
-        </div>
-        <div className="mh-card p-4 space-y-1">
-          <div className="text-xs text-[var(--mh-muted)]">收款方式 / 店员数</div>
-          <div className="mh-tabular text-2xl font-bold text-[var(--mh-trust)]">
-            {payCodes.length} / {sales.length}
+      {tab !== "reports" && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="mh-card p-4 space-y-1">
+            <div className="text-xs text-[var(--mh-muted)]">活动场次</div>
+            <div className="mh-tabular text-xl font-bold text-[var(--mh-ink)]">{events.length}</div>
+          </div>
+          <div className="mh-card p-4 space-y-1">
+            <div className="text-xs text-[var(--mh-muted)]">店内商品</div>
+            <div className="mh-tabular text-xl font-bold text-[var(--mh-ink)]">{goods.length}</div>
+          </div>
+          <div className="mh-card p-4 space-y-1">
+            <div className="text-xs text-[var(--mh-muted)]">订单数</div>
+            <div className="mh-tabular text-xl font-bold text-[var(--mh-accent-text)]">{orders.length}</div>
+          </div>
+          <div className="mh-card p-4 space-y-1">
+            <div className="text-xs text-[var(--mh-muted)]">收款方式 / 店员</div>
+            <div className="mh-tabular text-xl font-bold text-[var(--mh-trust)]">
+              {payCodes.length} / {sales.length}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-        {[
-          { id: "events", label: `活动场次 (${events.length})` },
-          { id: "goods", label: `商品与库存 (${goods.length})` },
-          { id: "bundles", label: "组合套餐" },
-          { id: "orders", label: `订单记录 (${orders.length})` },
-          { id: "reports", label: "销售日报与导出" },
-          { id: "paycodes", label: `收款方式 (${payCodes.length})` },
-          { id: "sales", label: `销售账号 (${sales.length})` },
-          { id: "settings", label: "店铺资料与操作留痕" },
-        ].map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id as TabId)}
-            className={`mh-focus min-h-[40px] px-4 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap cursor-pointer ${
-              tab === item.id
-                ? "bg-[var(--mh-ink)] text-white"
-                : "bg-[var(--mh-surface)] border border-[var(--mh-border)] text-[var(--mh-muted)] hover:text-[var(--mh-ink)]"
-            }`}
+      <nav aria-label="商家工作台导航">
+        <MerchantField label="工作台栏目" className="sm:hidden">
+          <select
+            value={tab}
+            onChange={(e) => selectTab(e.target.value as TabId)}
+            className="mh-focus min-h-[40px] w-full rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] bg-[var(--mh-surface)] px-3 text-sm font-medium text-[var(--mh-ink)]"
           >
-            {item.label}
-          </button>
-        ))}
-      </div>
+            {MERCHANT_SECTIONS.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </MerchantField>
+        <div className="hidden flex-wrap items-center gap-1.5 sm:flex">
+          {MERCHANT_SECTIONS.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={tab === id ? "page" : undefined}
+              onClick={() => selectTab(id)}
+              className={`mh-focus min-h-[36px] px-3.5 rounded-[var(--mh-radius-inner)] text-sm whitespace-nowrap transition-colors duration-[250ms] ease-out cursor-pointer ${
+                tab === id
+                  ? "bg-[var(--mh-ink)] text-[#ffffff] font-semibold"
+                  : "bg-[var(--mh-surface)] border border-[var(--mh-border)] text-[var(--mh-muted)] font-medium hover:text-[var(--mh-ink)] hover:border-[var(--mh-border-hover)]"
+              }`}
+            >
+              {label}{sectionCounts[id] !== undefined && ` (${sectionCounts[id]})`}
+            </button>
+          ))}
+        </div>
+      </nav>
 
       {/* 1. 活动场次 */}
       {tab === "events" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-          <form onSubmit={(e) => void handleSaveEvent(e)} className="mh-card p-5 space-y-3">
-            <h2 className="text-base font-bold text-[var(--mh-ink)]">
-              {editingEventId ? "编辑活动" : "新建活动场次"}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+          <form onSubmit={(e) => void handleSaveEvent(e)} className="mh-card p-4 space-y-3">
+            <h2 className="text-sm font-semibold text-[var(--mh-ink)]">
+              {editingEventId ? "编辑活动" : "新建活动"}
             </h2>
-            <input
-              required
-              placeholder="活动名称"
-              value={eventForm.name}
-              onChange={(e) => setEventForm({ ...eventForm, name: e.target.value })}
-              className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-sm"
-            />
+            <MerchantField label="活动名称">
+              <input
+                required
+                value={eventForm.name}
+                onChange={(e) => setEventForm({ ...eventForm, name: e.target.value })}
+                className="mh-focus min-w-0 w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm"
+              />
+            </MerchantField>
             <div className="grid grid-cols-2 gap-2">
-              <input
-                type="date"
-                required
-                aria-label="开始日期"
-                value={eventForm.startsOn}
-                onChange={(e) => setEventForm({ ...eventForm, startsOn: e.target.value })}
-                className="mh-focus h-10 px-2.5 rounded-[10px] border border-[var(--mh-border)] text-xs"
-              />
-              <input
-                type="date"
-                required
-                aria-label="结束日期"
-                value={eventForm.endsOn}
-                onChange={(e) => setEventForm({ ...eventForm, endsOn: e.target.value })}
-                className="mh-focus h-10 px-2.5 rounded-[10px] border border-[var(--mh-border)] text-xs"
-              />
+              <MerchantField label="开始日期">
+                <input
+                  type="date"
+                  required
+                  value={eventForm.startsOn}
+                  onChange={(e) => setEventForm({ ...eventForm, startsOn: e.target.value })}
+                  className="mh-focus min-w-0 h-10 px-2.5 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+                />
+              </MerchantField>
+              <MerchantField label="结束日期">
+                <input
+                  type="date"
+                  required
+                  value={eventForm.endsOn}
+                  onChange={(e) => setEventForm({ ...eventForm, endsOn: e.target.value })}
+                  className="mh-focus min-w-0 h-10 px-2.5 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+                />
+              </MerchantField>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <input
-                required
-                placeholder="城市"
-                value={eventForm.city}
-                onChange={(e) => setEventForm({ ...eventForm, city: e.target.value })}
-                className="mh-focus h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-              />
-              <input
-                required
-                placeholder="场馆"
-                value={eventForm.venue}
-                onChange={(e) => setEventForm({ ...eventForm, venue: e.target.value })}
-                className="mh-focus h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-              />
+              <MerchantField label="城市">
+                <input
+                  required
+                  value={eventForm.city}
+                  onChange={(e) => setEventForm({ ...eventForm, city: e.target.value })}
+                  className="mh-focus min-w-0 h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+                />
+              </MerchantField>
+              <MerchantField label="场馆">
+                <input
+                  required
+                  value={eventForm.venue}
+                  onChange={(e) => setEventForm({ ...eventForm, venue: e.target.value })}
+                  className="mh-focus min-w-0 h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+                />
+              </MerchantField>
             </div>
             <div className="grid grid-cols-3 gap-2">
-              <input
-                placeholder="摊位号"
-                value={eventForm.boothNumber}
-                onChange={(e) => setEventForm({ ...eventForm, boothNumber: e.target.value })}
-                className="mh-focus h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-              />
-              <select
-                value={eventForm.currency}
-                onChange={(e) => setEventForm({ ...eventForm, currency: e.target.value })}
-                aria-label="活动币种"
-                className="mh-focus h-10 px-2 rounded-[10px] border border-[var(--mh-border)] text-xs"
-              >
-                {!editingEventId && shop?.defaultCurrency && (
-                  <option value="">跟随默认 ({shop.defaultCurrency})</option>
-                )}
-                <option value="MYR">MYR</option>
-                <option value="SGD">SGD</option>
-                <option value="CNY">CNY</option>
-              </select>
-              <select
-                value={eventForm.status}
-                onChange={(e) => setEventForm({ ...eventForm, status: e.target.value })}
-                aria-label="活动状态"
-                className="mh-focus h-10 px-2 rounded-[10px] border border-[var(--mh-border)] text-xs"
-              >
-                <option value="scheduled">即将开始</option>
-                <option value="live">进行中</option>
-                <option value="ended">已结束</option>
-              </select>
+              <MerchantField label="摊位号">
+                <input
+                  value={eventForm.boothNumber}
+                  onChange={(e) => setEventForm({ ...eventForm, boothNumber: e.target.value })}
+                  className="mh-focus min-w-0 h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+                />
+              </MerchantField>
+              <MerchantField label="币种">
+                <select
+                  value={eventForm.currency}
+                  onChange={(e) => setEventForm({ ...eventForm, currency: e.target.value })}
+                  className="mh-focus min-w-0 h-10 px-2 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+                >
+                  {!editingEventId && shop?.defaultCurrency && (
+                    <option value="">默认 ({shop.defaultCurrency})</option>
+                  )}
+                  <option value="MYR">MYR</option>
+                  <option value="SGD">SGD</option>
+                  <option value="CNY">CNY</option>
+                </select>
+              </MerchantField>
+              <MerchantField label="状态">
+                <select
+                  value={eventForm.status}
+                  onChange={(e) => setEventForm({ ...eventForm, status: e.target.value })}
+                  className="mh-focus min-w-0 h-10 px-2 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+                >
+                  <option value="scheduled">即将开始</option>
+                  <option value="live">进行中</option>
+                  <option value="ended">已结束</option>
+                </select>
+              </MerchantField>
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-2 pt-1">
               <button
                 type="submit"
                 disabled={submitting}
-                className="mh-btn-primary mh-focus flex-1 min-h-[40px] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="mh-btn-primary mh-focus flex-1 min-h-[40px] text-sm font-medium cursor-pointer disabled:opacity-50"
               >
-                {submitting ? "保存中..." : editingEventId ? "保存更新" : "创建活动"}
+                {submitting ? "保存中..." : editingEventId ? "保存" : "创建活动"}
               </button>
               {editingEventId && (
                 <button
                   type="button"
                   onClick={resetEventForm}
-                  className="mh-btn-secondary mh-focus px-3 min-h-[40px] text-xs cursor-pointer"
+                  className="mh-btn-secondary mh-focus px-3.5 min-h-[40px] text-sm cursor-pointer"
                 >
                   取消
                 </button>
@@ -1433,7 +1592,7 @@ export default function MerchantConsolePage() {
           <div className="lg:col-span-2 space-y-3">
             {events.length === 0 ? (
               <div className="mh-card p-8 text-center text-sm text-[var(--mh-muted)]">
-                暂无活动场次，请在左侧表单创建第一个活动场次。
+                暂无活动场次
               </div>
             ) : (
               events.map((ev) => {
@@ -1443,28 +1602,30 @@ export default function MerchantConsolePage() {
                     key={ev.id}
                     className="mh-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
-                    <div className="space-y-1">
+                    <div className="space-y-1.5 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-sm text-[var(--mh-ink)]">{ev.name}</span>
-                        <span className="px-2 py-0.5 rounded-full text-[11px] bg-[var(--mh-subtle)] text-[var(--mh-ink)]">
+                        <span className="font-semibold text-sm text-[var(--mh-ink)]">{ev.name}</span>
+                        <span className="px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs bg-[var(--mh-subtle)] text-[var(--mh-ink)]">
                           {eventStatusLabel(ev.status)}
                         </span>
                         {isFeatured && (
-                          <span className="px-2 py-0.5 rounded-full text-[11px] bg-[var(--mh-accent-tint)] text-[var(--mh-accent)] font-medium">
-                            主推中
+                          <span className="px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs bg-[var(--mh-accent-tint)] text-[var(--mh-accent-text)] font-medium">
+                            主推
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-[var(--mh-muted)]">
-                        {ev.startsOn} ~ {ev.endsOn} · {ev.city} {ev.venue} · 摊位{" "}
-                        {ev.boothNumber || "-"} · {ev.currency}
+                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--mh-muted)]">
+                        <span className="mh-tabular">{ev.startsOn} – {ev.endsOn}</span>
+                        <span>{ev.city} {ev.venue}</span>
+                        <span>摊位 {ev.boothNumber || "-"}</span>
+                        <span>{ev.currency}</span>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={() => void handleFeaturedToggle(ev.id)}
-                        className="mh-btn-secondary mh-focus px-3 min-h-[40px] text-xs cursor-pointer"
+                        className="mh-btn-secondary mh-focus px-3 min-h-[36px] text-xs cursor-pointer"
                       >
                         {isFeatured ? "取消主推" : "设为主推"}
                       </button>
@@ -1483,7 +1644,7 @@ export default function MerchantConsolePage() {
                             status: ev.status || "scheduled",
                           });
                         }}
-                        className="mh-btn-secondary mh-focus px-3 min-h-[40px] text-xs cursor-pointer"
+                        className="mh-btn-secondary mh-focus px-3 min-h-[36px] text-xs cursor-pointer"
                       >
                         编辑
                       </button>
@@ -1498,123 +1659,124 @@ export default function MerchantConsolePage() {
 
       {/* 2. 商品与库存 */}
       {tab === "goods" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-          <form onSubmit={(e) => void handleCreateGood(e)} className="mh-card p-5 space-y-3">
-            <h2 className="text-base font-bold text-[var(--mh-ink)]">发布新商品到活动</h2>
-            <select
-              value={goodForm.eventId}
-              onChange={(e) => setGoodForm({ ...goodForm, eventId: e.target.value })}
-              aria-label="选择上架活动"
-              className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-            >
-              {events.length === 0 ? (
-                <option value="">请先创建活动场次</option>
-              ) : (
-                events.map((ev) => (
-                  <option key={ev.id} value={ev.id}>
-                    {ev.name} ({ev.currency})
-                  </option>
-                ))
-              )}
-            </select>
-            <input
-              required
-              maxLength={120}
-              placeholder="商品标题（1–120 字）"
-              value={goodForm.name}
-              onChange={(e) => setGoodForm({ ...goodForm, name: e.target.value })}
-              className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-sm"
-            />
-            <textarea
-              rows={2}
-              maxLength={4000}
-              placeholder="商品描述与材质规格"
-              value={goodForm.description}
-              onChange={(e) => setGoodForm({ ...goodForm, description: e.target.value })}
-              className="mh-focus w-full p-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-            />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+          <form onSubmit={(e) => void handleCreateGood(e)} className="mh-card p-4 space-y-3">
+            <h2 className="text-sm font-semibold text-[var(--mh-ink)]">新建商品</h2>
+            <MerchantField label="上架活动">
+              <select
+                value={goodForm.eventId}
+                onChange={(e) => setGoodForm({ ...goodForm, eventId: e.target.value })}
+                className="mh-focus min-w-0 w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+              >
+                {events.length === 0 ? (
+                  <option value="">请先创建活动</option>
+                ) : (
+                  events.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.name} ({ev.currency})
+                    </option>
+                  ))
+                )}
+              </select>
+            </MerchantField>
+            <MerchantField label="商品名称">
+              <input
+                required
+                maxLength={120}
+                value={goodForm.name}
+                onChange={(e) => setGoodForm({ ...goodForm, name: e.target.value })}
+                className="mh-focus min-w-0 w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm"
+              />
+            </MerchantField>
+            <MerchantField label="商品说明">
+              <textarea
+                rows={2}
+                maxLength={4000}
+                value={goodForm.description}
+                onChange={(e) => setGoodForm({ ...goodForm, description: e.target.value })}
+                className="mh-focus min-w-0 w-full p-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+              />
+            </MerchantField>
             <div className="grid grid-cols-2 gap-2">
-              <label className="space-y-1 text-[11px] text-[var(--mh-muted)]">
-                <span>单价</span>
+              <MerchantField label="单价">
                 <input
                   required
                   type="number"
                   step="0.01"
                   min="0.01"
-                  placeholder="单价"
                   value={goodForm.price}
                   onChange={(e) => setGoodForm({ ...goodForm, price: e.target.value })}
-                  className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs text-[var(--mh-ink)]"
+                  className="mh-focus w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm text-[var(--mh-ink)]"
                 />
-              </label>
-              <label className="space-y-1 text-[11px] text-[var(--mh-muted)]">
-                <span>总库存（可为 0）</span>
+              </MerchantField>
+              <MerchantField label="总库存">
                 <input
                   required
                   type="number"
                   min={0}
                   step={1}
-                  placeholder="总库存"
                   value={goodForm.totalStock}
                   onChange={(e) => setGoodForm({ ...goodForm, totalStock: e.target.value })}
-                  className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs text-[var(--mh-ink)]"
+                  className="mh-focus w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm text-[var(--mh-ink)]"
                 />
-              </label>
+              </MerchantField>
             </div>
 
             {/* 阶梯优惠 */}
-            <div className="space-y-2 rounded-[10px] bg-[var(--mh-subtle)] p-3">
+            <div className="space-y-2 rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] p-3">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[var(--mh-ink)]">多件阶梯优惠（选填）</span>
+                <span className="font-semibold text-[var(--mh-ink)]">阶梯优惠（选填）</span>
                 <button
                   type="button"
                   onClick={() => setGoodTiers((prev) => [...prev, { quantity: "2", price: "" }])}
-                  className="text-xs font-semibold text-[var(--mh-accent)] cursor-pointer"
+                  className="text-xs font-medium text-[var(--mh-accent-text)] cursor-pointer"
                 >
                   + 添加阶梯
                 </button>
               </div>
               {goodTiers.map((t, idx) => (
-                <div key={idx} className="grid grid-cols-[1fr_1fr_auto] gap-1.5 items-center">
-                  <input
-                    type="number"
-                    min={2}
-                    max={100000}
-                    placeholder="件数(>=2)"
-                    value={t.quantity}
-                    onChange={(e) =>
-                      setGoodTiers((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r)),
-                      )
-                    }
-                    className="mh-focus h-9 px-2 rounded-[8px] border border-[var(--mh-border)] bg-white text-xs"
-                  />
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    placeholder="总价"
-                    value={t.price}
-                    onChange={(e) =>
-                      setGoodTiers((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, price: e.target.value } : r)),
-                      )
-                    }
-                    className="mh-focus h-9 px-2 rounded-[8px] border border-[var(--mh-border)] bg-white text-xs"
-                  />
+                <div key={idx} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-1.5 items-end">
+                  <MerchantField label="件数">
+                    <input
+                      type="number"
+                      min={2}
+                      max={100000}
+                      value={t.quantity}
+                      onChange={(e) =>
+                        setGoodTiers((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r)),
+                        )
+                      }
+                      className="mh-focus min-w-0 h-9 px-2 rounded-[var(--mh-radius-control)] border border-[var(--mh-border-strong)] bg-[var(--mh-surface)] text-xs"
+                    />
+                  </MerchantField>
+                  <MerchantField label="总价">
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      value={t.price}
+                      onChange={(e) =>
+                        setGoodTiers((prev) =>
+                          prev.map((r, i) => (i === idx ? { ...r, price: e.target.value } : r)),
+                        )
+                      }
+                      className="mh-focus min-w-0 h-9 px-2 rounded-[var(--mh-radius-control)] border border-[var(--mh-border-strong)] bg-[var(--mh-surface)] text-xs"
+                    />
+                  </MerchantField>
                   <button
                     type="button"
                     onClick={() => setGoodTiers((prev) => prev.filter((_, i) => i !== idx))}
                     className="px-2 h-9 text-xs text-[var(--mh-danger)] cursor-pointer"
                   >
-                    删除
+                    移除
                   </button>
                 </div>
               ))}
             </div>
 
-            <label className="block text-xs text-[var(--mh-muted)]">
-              <span>上传商品图（选填，最多 8 张，JPG/PNG/WebP）</span>
+            <label className="block space-y-1.5 text-xs text-[var(--mh-muted)]">
+              <span>商品图片（选填，最多 8 张）</span>
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -1628,157 +1790,242 @@ export default function MerchantConsolePage() {
                     setGoodFiles(chosen);
                   }
                 }}
-                className="mt-1 block w-full text-xs"
+                className="block w-full text-xs"
               />
               {goodFiles.length > 0 && (
-                <span className="mt-1 block text-[11px] text-[var(--mh-ink)]">
-                  已选 {goodFiles.length} 张图片
+                <span className="block text-xs text-[var(--mh-ink)]">
+                  已选 {goodFiles.length} 张
                 </span>
               )}
             </label>
             <button
               type="submit"
               disabled={submitting || events.length === 0}
-              className="mh-btn-primary mh-focus w-full min-h-[42px] text-xs font-semibold cursor-pointer disabled:opacity-50"
+              className="mh-btn-primary mh-focus w-full min-h-[40px] text-sm font-medium cursor-pointer disabled:opacity-50"
             >
-              {submitting ? "提交中..." : "发布商品并提交审核"}
+              {submitting ? "提交中..." : "提交审核"}
             </button>
           </form>
 
           <div className="lg:col-span-2 space-y-3">
-            {goods.length === 0 ? (
-              <div className="mh-card p-8 text-center text-sm text-[var(--mh-muted)]">
-                暂无商品记录，请在左侧发布第一个商品。
-              </div>
-            ) : (
-              goods.map((g) => (
-                <div key={g.id} className="mh-card p-4 space-y-3">
-                  <div className="flex gap-3.5 items-start">
-                    <SafeImg
-                      src={resolveGoodImage(g.imageURL, g.images, g.id)}
-                      fallbackSeed={g.id}
-                      alt={g.name}
-                      className="w-16 h-16 rounded-[10px] object-cover bg-[var(--mh-subtle)] shrink-0"
-                    />
-                    <div className="flex-1 min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold text-[var(--mh-ink)]">{g.name}</h3>
-                        <div className="flex items-center gap-2">
-                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[var(--mh-subtle)] text-[var(--mh-ink)]">
-                            {reviewStatusLabel(g.reviewStatus)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => openGoodEditor(g)}
-                            className="mh-btn-secondary mh-focus px-3 min-h-[36px] text-xs cursor-pointer"
-                          >
-                            编辑商品与图片
-                          </button>
-                        </div>
-                      </div>
-                      <p className="text-xs text-[var(--mh-muted)] line-clamp-2">
-                        {g.description || "暂无简介"}
-                      </p>
-                      <div className="mh-tabular text-xs text-[var(--mh-muted)]">
-                        总库存 {g.totalStock} · 已售 {g.soldQty} · 预占 {g.reservedQty} · 可售{" "}
-                        {g.availableQty} · 图片 {g.images?.length || 0}/8
-                      </div>
-                      {g.reviewNote && (
-                        <div className="text-xs text-[var(--mh-danger)]">
-                          审核备注：{g.reviewNote}
-                        </div>
+            {(() => {
+              const goodCountByEvent = new Map<string, number>();
+              for (const g of goods) {
+                const seen = new Set<string>();
+                for (const ls of g.listings ?? []) {
+                  if (!seen.has(ls.eventId)) {
+                    seen.add(ls.eventId);
+                    goodCountByEvent.set(ls.eventId, (goodCountByEvent.get(ls.eventId) ?? 0) + 1);
+                  }
+                }
+              }
+              const activeEventFilter =
+                goodEventFilter && events.some((ev) => ev.id === goodEventFilter)
+                  ? goodEventFilter
+                  : "";
+              const filteredGoods = activeEventFilter
+                ? goods.filter((g) => (g.listings ?? []).some((ls) => ls.eventId === activeEventFilter))
+                : goods;
+
+              return (
+                <>
+                  <div className="mh-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                      <label htmlFor="goods-event-filter" className="text-xs font-medium text-[var(--mh-muted)] shrink-0">
+                        按活动筛选
+                      </label>
+                      <select
+                        id="goods-event-filter"
+                        value={activeEventFilter}
+                        onChange={(e) => setGoodEventFilter(e.target.value)}
+                        className="mh-focus min-w-0 w-full sm:w-64 h-9 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] bg-[var(--mh-surface)] text-sm text-[var(--mh-ink)]"
+                      >
+                        <option value="">全部活动（{goods.length}）</option>
+                        {events.map((ev) => (
+                          <option key={ev.id} value={ev.id}>
+                            {ev.name}（{goodCountByEvent.get(ev.id) ?? 0}）
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="mh-tabular text-xs text-[var(--mh-muted)]">
+                        共 {filteredGoods.length} 件
+                      </span>
+                      {activeEventFilter && (
+                        <button
+                          type="button"
+                          onClick={() => setGoodEventFilter("")}
+                          className="mh-btn-secondary mh-focus px-3 min-h-[32px] text-xs cursor-pointer"
+                        >
+                          查看全部
+                        </button>
                       )}
                     </div>
                   </div>
-                  {g.listings && g.listings.length > 0 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-[var(--mh-border)]">
-                      {g.listings.map((ls) => (
-                        <div
-                          key={ls.listingId}
-                          className="rounded-[10px] bg-[var(--mh-subtle)] p-2.5 flex items-center justify-between gap-2 text-xs"
-                        >
-                          <div className="min-w-0">
-                            <div className="font-semibold truncate text-[var(--mh-ink)]">
-                              {ls.eventName}
-                            </div>
-                            <div className="mh-tabular text-[var(--mh-muted)]">
-                              {formatMoney(ls.currency, ls.unitPriceMinor)} · 余 {ls.remaining}
-                              {ls.priceTiers?.length > 0 && ` · ${ls.priceTiers.length} 档阶梯`}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleToggleListing(
-                                ls.listingId,
-                                ls.unitPriceMinor,
-                                ls.priceTiers,
-                                ls.isListed,
-                              )
-                            }
-                            className="mh-btn-secondary mh-focus px-3 min-h-[36px] text-xs cursor-pointer shrink-0"
-                          >
-                            {ls.isListed ? "下架" : "上架"}
-                          </button>
-                        </div>
-                      ))}
+
+                  {filteredGoods.length === 0 ? (
+                    <div className="mh-card p-8 text-center text-sm text-[var(--mh-muted)]">
+                      {activeEventFilter ? "该活动暂无商品" : "暂无商品"}
                     </div>
+                  ) : (
+                    filteredGoods.map((g) => (
+                      <div key={g.id} className="mh-card p-4 space-y-3">
+                        <div className="flex gap-3.5 items-start">
+                          <SafeImg
+                            src={resolveGoodImage(g.imageURL, g.images)}
+                            alt={g.name}
+                            className="w-16 h-16 rounded-[var(--mh-radius-inner)] object-cover bg-[var(--mh-subtle)] shrink-0"
+                          />
+                          <div className="flex-1 min-w-0 space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <h3 className="text-sm font-semibold text-[var(--mh-ink)]">{g.name}</h3>
+                              <div className="flex items-center gap-2">
+                                <span className="px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs font-medium bg-[var(--mh-subtle)] text-[var(--mh-ink)]">
+                                  {reviewStatusLabel(g.reviewStatus)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.currentTarget.focus({ preventScroll: true });
+                                    openGoodEditor(g);
+                                  }}
+                                  className="mh-btn-secondary mh-focus px-3 min-h-[34px] text-xs cursor-pointer"
+                                >
+                                  编辑
+                                </button>
+                              </div>
+                            </div>
+                            {g.description && (
+                              <p className="text-xs text-[var(--mh-muted)] line-clamp-2">{g.description}</p>
+                            )}
+                            <div className="mh-tabular flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--mh-muted)]">
+                              <span>库存 {g.totalStock}</span>
+                              <span>已售 {g.soldQty}</span>
+                              <span>预占 {g.reservedQty}</span>
+                              <span>可售 {g.availableQty}</span>
+                              <span>图片 {g.images?.length || 0}/8</span>
+                            </div>
+                            {g.reviewNote && (
+                              <div className="text-xs text-[var(--mh-danger)]">
+                                审核备注：{g.reviewNote}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        {g.listings && g.listings.length > 0 && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-[var(--mh-border)]">
+                            {g.listings.map((ls) => (
+                              <div
+                                key={ls.listingId}
+                                className="rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] p-2.5 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <div className="min-w-0 space-y-0.5">
+                                  <div className="font-semibold truncate text-[var(--mh-ink)]">
+                                    {ls.eventName}
+                                  </div>
+                                  <div className="mh-tabular flex flex-wrap gap-x-2.5 text-[var(--mh-muted)]">
+                                    <span>{formatMoney(ls.currency, ls.unitPriceMinor)}</span>
+                                    <span>余 {ls.remaining}</span>
+                                    {ls.priceTiers?.length > 0 && <span>{ls.priceTiers.length} 档阶梯</span>}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleToggleListing(
+                                      ls.listingId,
+                                      ls.unitPriceMinor,
+                                      ls.priceTiers,
+                                      ls.isListed,
+                                    )
+                                  }
+                                  className="mh-btn-secondary mh-focus px-3 min-h-[34px] text-xs cursor-pointer shrink-0"
+                                >
+                                  {ls.isListed ? "下架" : "上架"}
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))
                   )}
-                </div>
-              ))
-            )}
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
 
       {/* 3. 组合套餐 */}
       {tab === "bundles" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-          <form onSubmit={(e) => void handleSaveBundle(e)} className="mh-card p-5 space-y-3">
-            <h2 className="text-base font-bold text-[var(--mh-ink)]">
-              {editingBundle ? `编辑组合套餐：${editingBundle.name}` : "新建固定组合套餐"}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+          <div className="mh-card flex flex-wrap items-center justify-between gap-3 p-4 lg:col-span-3">
+            <div className="flex flex-wrap items-center gap-3 min-w-0">
+              <label htmlFor="bundle-event-select" className="text-xs font-medium text-[var(--mh-muted)] shrink-0">
+                所属活动
+              </label>
+              <select
+                id="bundle-event-select"
+                value={bundleEventId}
+                disabled={Boolean(editingBundle) || submitting || events.length === 0}
+                onChange={(e) => changeBundleEvent(e.target.value)}
+                className="mh-focus min-w-0 w-full sm:w-64 h-9 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] bg-[var(--mh-surface)] text-sm text-[var(--mh-ink)] disabled:opacity-60"
+              >
+                {events.length === 0 ? (
+                  <option value="">暂无活动</option>
+                ) : (
+                  events.map((ev) => (
+                    <option key={ev.id} value={ev.id}>
+                      {ev.name} ({ev.currency})
+                    </option>
+                  ))
+                )}
+              </select>
+              {editingBundle && (
+                <span className="text-xs text-[var(--mh-muted)]">编辑中不可切换活动</span>
+              )}
+            </div>
+            <button
+              type="button"
+              disabled={!bundleEventId || !currentBundleList || submitting}
+              onClick={() => setBundleReload((current) => current + 1)}
+              className="mh-btn-secondary mh-focus min-h-[36px] px-3.5 text-xs cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              刷新
+            </button>
+          </div>
+
+          <form onSubmit={(e) => void handleSaveBundle(e)} className="mh-card p-4 space-y-3">
+            <h2 ref={bundleEditorTitle} tabIndex={-1} className="text-sm font-semibold text-[var(--mh-ink)]">
+              {editingBundle ? `编辑套餐：${editingBundle.name}` : "新建组合套餐"}
             </h2>
             {editingBundle && (
-              <div className="rounded-[10px] bg-[var(--mh-warn-tint)] p-2.5 text-xs text-[var(--mh-warn)]">
-                注意：修改并保存组合套餐后，其审核状态将重置为「待审核」，需平台管理员重新审核放行后才可售卖。
-              </div>
+              <p className="rounded-[var(--mh-radius-inner)] bg-[var(--mh-warn-tint)] p-2.5 text-xs text-[var(--mh-warn)]">
+                保存后将重新进入待审核。
+              </p>
             )}
-            <select
-              value={bundleEventId}
-              disabled={Boolean(editingBundle)}
-              onChange={(e) => setBundleEventId(e.target.value)}
-              aria-label="选择套餐所属活动"
-              className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs disabled:opacity-60"
-            >
-              {events.length === 0 ? (
-                <option value="">暂无活动场次</option>
-              ) : (
-                events.map((ev) => (
-                  <option key={ev.id} value={ev.id}>
-                    {ev.name} ({ev.currency})
-                  </option>
-                ))
-              )}
-            </select>
-            <input
-              required
-              maxLength={120}
-              placeholder="套餐名称"
-              value={bundleForm.name}
-              onChange={(e) => setBundleForm({ ...bundleForm, name: e.target.value })}
-              className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-sm"
-            />
-            <textarea
-              rows={2}
-              maxLength={4000}
-              placeholder="套餐简介与包含说明"
-              value={bundleForm.description}
-              onChange={(e) => setBundleForm({ ...bundleForm, description: e.target.value })}
-              className="mh-focus w-full p-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-            />
-            <div className="grid grid-cols-2 gap-2 items-center">
-              <label className="space-y-1 text-[11px] text-[var(--mh-muted)]">
-                <span>套餐一口价</span>
+            <MerchantField label="套餐名称">
+              <input
+                required
+                maxLength={120}
+                value={bundleForm.name}
+                onChange={(e) => setBundleForm({ ...bundleForm, name: e.target.value })}
+                className="mh-focus min-w-0 w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm"
+              />
+            </MerchantField>
+            <MerchantField label="套餐说明">
+              <textarea
+                rows={2}
+                maxLength={4000}
+                value={bundleForm.description}
+                onChange={(e) => setBundleForm({ ...bundleForm, description: e.target.value })}
+                className="mh-focus min-w-0 w-full p-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+              />
+            </MerchantField>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+              <MerchantField label={`一口价${bundleEvent ? `（${bundleEvent.currency}）` : ""}`}>
                 <input
                   required
                   type="number"
@@ -1786,135 +2033,215 @@ export default function MerchantConsolePage() {
                   min="0.01"
                   value={bundleForm.price}
                   onChange={(e) => setBundleForm({ ...bundleForm, price: e.target.value })}
-                  className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs text-[var(--mh-ink)]"
+                  className="mh-focus w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm text-[var(--mh-ink)]"
                 />
-              </label>
-              <label className="flex items-center gap-2 text-xs pt-4">
+              </MerchantField>
+              <label className="flex items-center gap-2 h-10 text-xs text-[var(--mh-ink)] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={bundleForm.isListed}
                   onChange={(e) => setBundleForm({ ...bundleForm, isListed: e.target.checked })}
                 />
-                <span>在本场上架</span>
+                <span>审核通过后上架</span>
               </label>
             </div>
-            <p className="text-[11px] text-[var(--mh-muted)]">
-              组合套餐使用固定售价，不可额外设置阶梯优惠。
-            </p>
 
             {/* 套餐组成商品 */}
-            <div className="space-y-2 rounded-[10px] bg-[var(--mh-subtle)] p-3">
+            <div className="space-y-2.5 rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] p-3">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-[var(--mh-ink)]">
-                  套餐组成（2–20 种商品）
+                  包含商品（至少 2 种）
                 </span>
-                {bundleComponents.length < 20 && (
+                {bundleComponents.length < Math.min(20, bundleGoods.length) && (
                   <button
                     type="button"
                     onClick={() =>
-                      setBundleComponents((prev) => [...prev, { goodId: "", quantity: "1" }])
+                      updateBundleComponents((prev) => [...prev, { goodId: "", quantity: "1" }])
                     }
-                    className="text-xs font-semibold text-[var(--mh-accent)] cursor-pointer"
+                    className="text-xs font-medium text-[var(--mh-accent-text)] cursor-pointer"
                   >
-                    + 添加组成
+                    + 添加商品
                   </button>
                 )}
               </div>
-              {bundleComponents.map((comp, idx) => (
-                <div key={idx} className="grid grid-cols-[1fr_72px_auto] gap-1.5 items-center">
-                  <select
-                    value={comp.goodId}
-                    onChange={(e) =>
-                      setBundleComponents((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, goodId: e.target.value } : r)),
-                      )
-                    }
-                    className="mh-focus h-9 px-2 rounded-[8px] border border-[var(--mh-border)] bg-white text-xs min-w-0"
-                  >
-                    <option value="">选择商品...</option>
-                    {goods.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.name} (可售 {g.availableQty})
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    min={1}
-                    max={999}
-                    value={comp.quantity}
-                    onChange={(e) =>
-                      setBundleComponents((prev) =>
-                        prev.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r)),
-                      )
-                    }
-                    className="mh-focus h-9 px-2 rounded-[8px] border border-[var(--mh-border)] bg-white text-xs"
-                  />
-                  {bundleComponents.length > 2 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setBundleComponents((prev) => prev.filter((_, i) => i !== idx))
-                      }
-                      className="px-2 h-9 text-xs text-[var(--mh-danger)] cursor-pointer"
-                    >
-                      删
-                    </button>
-                  )}
-                </div>
-              ))}
+              {bundleGoods.length < 2 && (
+                <p id="bundle-goods-hint" className="text-xs text-[var(--mh-warn)]" aria-live="polite">
+                  本场已上架商品不足 2 种，请先在「商品与库存」上架商品。
+                </p>
+              )}
+              {bundleComponents.map((comp, idx) => {
+                const row = idx + 1;
+                const error = bundleComponentError?.row === row ? bundleComponentError : null;
+                const errorId = `bundle-component-error-${row}`;
+                const good = bundleGoodsById.get(comp.goodId);
+                const quantity = Number(comp.quantity);
+                const issue = good && quantity >= 1
+                  ? bundleComponentIssue(good.name, quantity, good.availableQty, good.reviewStatus)
+                  : "";
+                return (
+                  <div key={idx} className="space-y-1">
+                    <div className="grid grid-cols-[minmax(0,1fr)_72px_auto] gap-2 items-end">
+                      <MerchantField label={`商品 ${row}`}>
+                        <select
+                          value={bundleGoodsById.has(comp.goodId) ? comp.goodId : ""}
+                          aria-invalid={error?.field === "good"}
+                          aria-describedby={error?.field === "good" ? errorId : undefined}
+                          onChange={(e) =>
+                            updateBundleComponents((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, goodId: e.target.value } : r)),
+                            )
+                          }
+                          className="mh-focus h-9 px-2 rounded-[var(--mh-radius-control)] border border-[var(--mh-border-strong)] bg-[var(--mh-surface)] text-xs min-w-0"
+                        >
+                          <option value="">
+                            {comp.goodId && !bundleGoodsById.has(comp.goodId)
+                              ? "原商品未上架，请重选"
+                              : "选择商品"}
+                          </option>
+                          {bundleGoods.map((good) => {
+                            const alreadySelected = good.id !== comp.goodId && selectedBundleGoodIds.has(good.id);
+                            const status = alreadySelected
+                              ? "已选"
+                              : good.reviewStatus === "approved"
+                                ? `余 ${good.availableQty}`
+                                : reviewStatusLabel(good.reviewStatus);
+                            return (
+                              <option key={good.id} value={good.id} disabled={alreadySelected}>
+                                {good.name}（{status}）
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </MerchantField>
+                      <label className="grid min-w-0 gap-1 text-xs text-[var(--mh-muted)]">
+                        <span>数量</span>
+                        <input
+                          required
+                          type="number"
+                          min={1}
+                          max={MAX_BUNDLE_COMPONENT_QUANTITY}
+                          step={1}
+                          value={comp.quantity}
+                          aria-label={`商品 ${row} 数量`}
+                          aria-invalid={error?.field === "quantity"}
+                          aria-describedby={error?.field === "quantity" ? errorId : undefined}
+                          onInvalid={(e) => {
+                            e.preventDefault();
+                            if (e.currentTarget.form?.querySelector(":invalid") === e.currentTarget) {
+                              showBundleQuantityError(row);
+                              e.currentTarget.focus();
+                            }
+                          }}
+                          onChange={(e) =>
+                            updateBundleComponents((prev) =>
+                              prev.map((r, i) => (i === idx ? { ...r, quantity: e.target.value } : r)),
+                            )
+                          }
+                          className="mh-focus h-9 w-full px-2 rounded-[var(--mh-radius-control)] border border-[var(--mh-border-strong)] bg-[var(--mh-surface)] text-xs"
+                        />
+                      </label>
+                      {bundleComponents.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() => updateBundleComponents((prev) => prev.filter((_, i) => i !== idx))}
+                          className="px-2 h-9 text-xs text-[var(--mh-danger)] cursor-pointer"
+                        >
+                          移除
+                        </button>
+                      )}
+                    </div>
+                    {error && (
+                      <p id={errorId} role="alert" className="text-xs text-[var(--mh-danger)]">
+                        {error.message}
+                      </p>
+                    )}
+                    {!error && issue && <p className="text-xs text-[var(--mh-warn)]">{issue}</p>}
+                  </div>
+                );
+              })}
             </div>
 
-            {editingBundle ? (
-              <div className="space-y-2 text-xs">
-                <span className="block font-medium text-[var(--mh-ink)]">封面图片处理</span>
-                <select
-                  value={bundleImageMode}
-                  onChange={(e) => {
-                    const mode = e.target.value as "keep" | "replace" | "clear";
-                    setBundleImageMode(mode);
-                    if (mode !== "replace") setBundleFile(null);
-                  }}
-                  className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-                >
-                  <option value="keep">保留现有封面图片</option>
-                  <option value="replace">上传新封面图片（替换旧图）</option>
-                  <option value="clear">清空现有封面图片</option>
-                </select>
-                {bundleImageMode === "replace" && (
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    onChange={(e) => setBundleFile(e.target.files?.[0] || null)}
-                    className="block w-full text-xs"
-                  />
-                )}
+            <div className="space-y-2 border-t border-[var(--mh-border)] pt-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium text-[var(--mh-ink)]">套餐封面（选填）</span>
+                <span id="bundle-cover-help" className="text-[var(--mh-muted)]">JPG/PNG/WebP，≤ 6 MB</span>
               </div>
-            ) : (
-              <label className="block text-xs text-[var(--mh-muted)]">
-                <span>套餐封面图（选填，最多 1 张）</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(e) => setBundleFile(e.target.files?.[0] || null)}
-                  className="mt-1 block w-full text-xs"
+              <div className="flex items-center gap-3">
+                <SafeImg
+                  src={bundleCoverPreview}
+                  alt="套餐封面预览"
+                  fallbackNode={!bundleCoverPreview
+                    ? <span className="grid size-14 shrink-0 place-items-center rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] text-center text-xs text-[var(--mh-muted)]">无封面</span>
+                    : undefined}
+                  className="size-14 shrink-0 rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] object-cover"
                 />
-              </label>
-            )}
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  {bundleCoverDraft && <p className="break-all text-xs text-[var(--mh-ink)]">{bundleCoverDraft.file.name}（保存后上传）</p>}
+                  <input
+                    ref={bundleCoverInput}
+                    type="file"
+                    aria-label="套餐封面文件"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={selectBundleCover}
+                    hidden
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      ref={bundleCoverButton}
+                      type="button"
+                      disabled={submitting}
+                      aria-describedby={bundleCoverError ? "bundle-cover-help bundle-cover-error" : "bundle-cover-help"}
+                      onClick={() => bundleCoverInput.current?.click()}
+                      className="mh-btn-secondary mh-focus min-h-[34px] px-3 text-xs cursor-pointer"
+                    >
+                      {bundleCoverPreview ? "更换封面" : "选择封面"}
+                    </button>
+                    {bundleCoverPreview && (
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => {
+                          if (bundleCoverDraft) setBundleCoverDraft(null);
+                          else setClearBundleCover(true);
+                          setBundleCoverError("");
+                        }}
+                        className="mh-focus min-h-[34px] px-2 text-xs text-[var(--mh-danger)] cursor-pointer"
+                      >
+                        移除
+                      </button>
+                    )}
+                    {clearBundleCover && !bundleCoverDraft && (
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => setClearBundleCover(false)}
+                        className="mh-focus min-h-[34px] px-2 text-xs text-[var(--mh-ink)] cursor-pointer"
+                      >
+                        恢复原图
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+              {bundleCoverError && (
+                <p id="bundle-cover-error" role="alert" className="text-xs text-[var(--mh-danger)]">{bundleCoverError}</p>
+              )}
+            </div>
 
-            <div className="flex gap-2">
+            <div className="flex gap-2 pt-1">
               <button
                 type="submit"
-                disabled={submitting || events.length === 0 || goods.length < 2}
-                className="mh-btn-primary mh-focus flex-1 min-h-[42px] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                disabled={submitting || !currentBundleList?.items || bundleGoods.length < 2}
+                className="mh-btn-primary mh-focus flex-1 min-h-[40px] text-sm font-medium cursor-pointer disabled:opacity-50"
               >
-                {submitting ? "保存中..." : editingBundle ? "保存套餐更新" : "创建组合套餐"}
+                {submitting ? "保存中..." : editingBundle ? "保存更新" : "创建套餐"}
               </button>
               {editingBundle && (
                 <button
                   type="button"
                   onClick={resetBundleForm}
-                  className="mh-btn-secondary mh-focus px-3 min-h-[42px] text-xs cursor-pointer"
+                  disabled={submitting}
+                  className="mh-btn-secondary mh-focus px-3.5 min-h-[40px] text-sm cursor-pointer"
                 >
                   取消
                 </button>
@@ -1922,102 +2249,113 @@ export default function MerchantConsolePage() {
             </div>
           </form>
 
-          <div className="lg:col-span-2 space-y-3">
-            <div className="mh-card p-3.5 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[var(--mh-ink)]">按活动场次查看套餐</span>
-              <div className="flex items-center gap-2">
-                <select
-                  value={bundleEventId}
-                  onChange={(e) => {
-                    setBundleEventId(e.target.value);
-                    if (editingBundle) resetBundleForm();
-                  }}
-                  aria-label="筛选活动场次套餐"
-                  className="mh-focus h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-                >
-                  {events.length === 0 ? (
-                    <option value="">暂无活动场次</option>
-                  ) : (
-                    events.map((ev) => (
-                      <option key={ev.id} value={ev.id}>
-                        {ev.name} ({ev.currency})
-                      </option>
-                    ))
-                  )}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => void refreshBundles(bundleEventId)}
-                  className="mh-btn-secondary mh-focus px-3 min-h-[40px] text-xs cursor-pointer"
-                >
-                  刷新
-                </button>
-              </div>
+          <div className="lg:col-span-2 mh-card overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 border-b border-[var(--mh-border)]">
+              <h2 className="text-sm font-semibold text-[var(--mh-ink)]">本场套餐</h2>
+              {bundleEvent && (
+                <span className="text-xs text-[var(--mh-muted)]">{bundleEvent.name}</span>
+              )}
             </div>
-
-            {bundlesLoading ? (
-              <div className="mh-card p-8 text-center text-xs text-[var(--mh-muted)]">
-                正在加载组合套餐...
+            {bundleEventId && !currentBundleList ? (
+              <div className="p-8 text-center text-xs text-[var(--mh-muted)]">
+                加载中...
               </div>
+            ) : currentBundleList?.error ? (
+              <p role="alert" className="p-4 text-sm text-[var(--mh-danger)]">
+                {currentBundleList.error}
+              </p>
             ) : bundles.length === 0 ? (
-              <div className="mh-card p-8 text-center text-sm text-[var(--mh-muted)]">
-                该活动场次暂无组合套餐，可在左侧创建。
+              <div className="p-8 text-center text-sm text-[var(--mh-muted)]">
+                {bundleEventId ? "本场暂无套餐" : "请先选择活动"}
               </div>
             ) : (
-              bundles.map((b) => (
-                <div key={b.bundleListingId} className="mh-card p-4 space-y-2.5">
-                  <div className="flex gap-3.5 items-start">
-                    <SafeImg
-                      src={resolveGoodImage(b.imageURL, b.images, b.bundleListingId)}
-                      fallbackSeed={b.bundleListingId}
-                      alt={b.name}
-                      className="w-16 h-16 rounded-[10px] object-cover bg-[var(--mh-subtle)] shrink-0"
-                    />
-                    <div className="flex-1 min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold text-[var(--mh-ink)]">{b.name}</h3>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-full text-[11px] bg-[var(--mh-subtle)] text-[var(--mh-ink)]">
-                            {reviewStatusLabel(b.reviewStatus)}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full text-[11px] bg-[var(--mh-subtle)] text-[var(--mh-muted)]">
-                            {b.isListed ? "已上架" : "已下架"}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => startEditBundle(b)}
-                            className="mh-btn-secondary mh-focus px-3 min-h-[36px] text-xs cursor-pointer"
+              <div className="divide-y divide-[var(--mh-border)]">
+                {bundles.map((b) => {
+                  const cover = resolveGoodImage(b.imageURL, b.images);
+                  const issues = b.components.map((part) =>
+                    bundleComponentIssue(part.name, part.quantity, part.remaining, part.reviewStatus, part.isListed),
+                  ).filter(Boolean);
+                  const hasStock = b.remaining > 0 && issues.length === 0;
+                  const saleStatus = !b.isListed
+                    ? "未上架"
+                    : b.reviewStatus !== "approved"
+                      ? "待审核"
+                      : bundleEvent?.status === "ended"
+                        ? "已结束"
+                        : hasStock
+                          ? `可售 ${b.remaining} 套`
+                          : "暂不可售";
+                  return (
+                    <div key={b.bundleListingId} className="p-4 space-y-3">
+                      <div className="flex gap-3.5 items-start">
+                        <button
+                          type="button"
+                          disabled={submitting || Boolean(editingBundle)}
+                          aria-label={`${cover ? "编辑" : "添加"}「${b.name}」的封面`}
+                          onClick={() => startEditBundle(b, true)}
+                          className="mh-focus size-16 shrink-0 overflow-hidden rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] cursor-pointer"
+                        >
+                          {cover ? (
+                            <SafeImg src={cover} alt={`${b.name}封面`} className="size-full object-cover" />
+                          ) : (
+                            <span className="text-xs font-medium text-[var(--mh-muted)]">添加封面</span>
+                          )}
+                        </button>
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="text-sm font-semibold text-[var(--mh-ink)]">{b.name}</h3>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs bg-[var(--mh-subtle)] text-[var(--mh-ink)]">
+                                {reviewStatusLabel(b.reviewStatus)}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs bg-[var(--mh-subtle)] text-[var(--mh-muted)]">
+                                {saleStatus}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={submitting || Boolean(editingBundle)}
+                                onClick={() => startEditBundle(b)}
+                                className="mh-btn-secondary mh-focus px-3 min-h-[34px] text-xs cursor-pointer"
+                              >
+                                编辑
+                              </button>
+                            </div>
+                          </div>
+                          {b.description && (
+                            <p className="text-xs text-[var(--mh-muted)] line-clamp-2">{b.description}</p>
+                          )}
+                          <div className="mh-tabular text-sm text-[var(--mh-accent-text)] font-semibold">
+                            {b.priceLabel || formatMoney(b.currency, b.unitPriceMinor)} / 套
+                          </div>
+                          {issues.length > 0 && (
+                            <ul className="space-y-0.5 text-xs text-[var(--mh-warn)]">
+                              {issues.map((issue) => <li key={issue}>{issue}</li>)}
+                            </ul>
+                          )}
+                          {b.isListed && b.reviewStatus === "approved" && !hasStock && issues.length === 0 && (
+                            <p className="text-xs text-[var(--mh-warn)]">库存不足</p>
+                          )}
+                          {b.reviewNote && (
+                            <div className="text-xs text-[var(--mh-danger)]">
+                              审核备注：{b.reviewNote}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 pt-2.5 border-t border-[var(--mh-border)] text-xs">
+                        {(b.components || []).map((c, idx) => (
+                          <span
+                            key={idx}
+                            className="px-2.5 py-1 rounded-[var(--mh-radius-control)] bg-[var(--mh-subtle)] text-[var(--mh-ink)]"
                           >
-                            编辑
-                          </button>
-                        </div>
+                            {c.name} × {c.quantity}
+                          </span>
+                        ))}
                       </div>
-                      <p className="text-xs text-[var(--mh-muted)] line-clamp-2">
-                        {b.description || "暂无简介"}
-                      </p>
-                      <div className="mh-tabular text-xs text-[var(--mh-accent)] font-bold">
-                        {b.priceLabel || formatMoney(b.currency, b.unitPriceMinor)} · 最多可售{" "}
-                        {b.remaining} 套
-                      </div>
-                      {b.reviewNote && (
-                        <div className="text-xs text-[var(--mh-danger)]">
-                          审核备注：{b.reviewNote}
-                        </div>
-                      )}
                     </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[var(--mh-border)] text-xs">
-                    {(b.components || []).map((c, idx) => (
-                      <span
-                        key={idx}
-                        className="px-2.5 py-1 rounded-[8px] bg-[var(--mh-subtle)] text-[var(--mh-ink)]"
-                      >
-                        {c.name} × {c.quantity}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ))
+                  );
+                })}
+              </div>
             )}
           </div>
         </div>
@@ -2026,42 +2364,46 @@ export default function MerchantConsolePage() {
       {/* 4. 订单记录 */}
       {tab === "orders" && (
         <div className="space-y-4">
-          <div className="mh-card p-4 flex flex-wrap items-center gap-3">
-            <select
-              value={orderStatus}
-              onChange={(e) => {
-                setOrderStatus(e.target.value);
-                setOrderPage(1);
-              }}
-              aria-label="按订单状态筛选"
-              className="mh-focus h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-            >
-              <option value="">全部状态</option>
-              <option value="pending">待付款</option>
-              <option value="paid">已收款</option>
-              <option value="fulfilled">已交付</option>
-              <option value="refund_required">待退款处理</option>
-              <option value="cancelled">已取消</option>
-              <option value="expired">预留已过期</option>
-            </select>
-            <input
-              type="date"
-              max={reportToday || undefined}
-              value={orderDate}
-              onChange={(e) => {
-                setOrderDate(e.target.value);
-                setOrderPage(1);
-              }}
-              aria-label="按订单日期筛选"
-              className="mh-focus h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-            />
-            <input
-              type="search"
-              value={orderSearch}
-              onChange={(e) => setOrderSearch(e.target.value)}
-              placeholder="搜索订单号 / 活动 / 经手人..."
-              className="mh-focus flex-1 min-w-[180px] h-10 px-3 rounded-[10px] bg-[var(--mh-subtle)] text-xs"
-            />
+          <div className="mh-card p-4 flex flex-wrap items-end gap-3">
+            <MerchantField label="订单状态">
+              <select
+                value={orderStatus}
+                onChange={(e) => {
+                  setOrderStatus(e.target.value);
+                  setOrderPage(1);
+                }}
+                className="mh-focus min-w-0 h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+              >
+                <option value="">全部状态</option>
+                <option value="pending">待付款</option>
+                <option value="paid">已收款</option>
+                <option value="fulfilled">已交付</option>
+                <option value="refund_required">待退款</option>
+                <option value="cancelled">已取消</option>
+                <option value="expired">已过期</option>
+              </select>
+            </MerchantField>
+            <MerchantField label="日期">
+              <input
+                type="date"
+                max={reportToday || undefined}
+                value={orderDate}
+                onChange={(e) => {
+                  setOrderDate(e.target.value);
+                  setOrderPage(1);
+                }}
+                className="mh-focus min-w-0 h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+              />
+            </MerchantField>
+            <MerchantField label="搜索" className="flex-[1_1_180px]">
+              <input
+                type="search"
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+                placeholder="订单号 / 活动 / 经手人"
+                className="mh-focus min-w-0 h-10 px-3 rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] text-xs"
+              />
+            </MerchantField>
             {(orderStatus || orderDate || orderSearch) && (
               <button
                 type="button"
@@ -2073,7 +2415,7 @@ export default function MerchantConsolePage() {
                 }}
                 className="mh-btn-secondary mh-focus px-3 min-h-[40px] text-xs cursor-pointer"
               >
-                清除筛选
+                清除
               </button>
             )}
             <button
@@ -2082,17 +2424,17 @@ export default function MerchantConsolePage() {
               onClick={() => void refreshOrders()}
               className="mh-btn-secondary mh-focus px-4 min-h-[40px] text-xs cursor-pointer disabled:opacity-50"
             >
-              {ordersLoading ? "加载中..." : "刷新列表"}
+              {ordersLoading ? "加载中..." : "刷新"}
             </button>
           </div>
 
           {ordersLoading && orders.length === 0 ? (
             <div className="mh-card p-8 text-center text-sm text-[var(--mh-muted)]">
-              正在查询订单列表...
+              加载中...
             </div>
           ) : orders.length === 0 ? (
             <div className="mh-card p-8 text-center text-sm text-[var(--mh-muted)]">
-              暂无匹配的订单记录
+              暂无订单
             </div>
           ) : (
             <div className="space-y-3">
@@ -2102,46 +2444,46 @@ export default function MerchantConsolePage() {
                   <div key={ord.id} className="mh-card p-4 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="mh-tabular font-bold text-sm text-[var(--mh-ink)]">
+                        <span className="mh-tabular font-semibold text-sm text-[var(--mh-ink)]">
                           #{ord.number}
                         </span>
-                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[var(--mh-subtle)] text-[var(--mh-ink)]">
+                        <span className="px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs font-medium bg-[var(--mh-subtle)] text-[var(--mh-ink)]">
                           {orderStatusLabel(ord.status)}
                         </span>
-                        <span className="text-xs text-[var(--mh-muted)]">
-                          {ord.eventName} · {ord.boothName || "现场顾客"}
-                        </span>
+                        <span className="text-xs text-[var(--mh-muted)]">{ord.eventName}</span>
+                        <span className="text-xs text-[var(--mh-muted)]">{ord.boothName || "现场顾客"}</span>
                       </div>
-                      <div className="mh-tabular text-base font-bold text-[var(--mh-accent)]">
+                      <div className="mh-tabular text-sm font-bold text-[var(--mh-accent-text)]">
                         {ord.priceLabel || formatMoney(ord.currency, ord.totalMinor)}
                       </div>
                     </div>
-                    <div className="flex flex-wrap gap-2 text-xs text-[var(--mh-muted)]">
+                    <div className="flex flex-wrap gap-1.5 text-xs text-[var(--mh-muted)]">
                       {ord.lines.map((ln, idx) => (
-                        <span key={idx} className="px-2.5 py-1 rounded-[8px] bg-[var(--mh-subtle)]">
+                        <span key={idx} className="px-2.5 py-1 rounded-[var(--mh-radius-control)] bg-[var(--mh-subtle)] text-[var(--mh-ink)]">
                           {ln.goodName} × {ln.qty}
                         </span>
                       ))}
                       {groups.map((grp, gIdx) => (
                         <span
                           key={`g-${gIdx}`}
-                          className="px-2.5 py-1 rounded-[8px] bg-[var(--mh-trust-tint)] text-[var(--mh-trust)]"
+                          className="px-2.5 py-1 rounded-[var(--mh-radius-control)] bg-[var(--mh-trust-tint)] text-[var(--mh-trust)]"
                         >
                           {grp.name}
                         </span>
                       ))}
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--mh-border)] text-xs text-[var(--mh-muted)]">
-                      <span>
-                        开单：{ord.openedByLogin || "-"} · 收款：{ord.payCodeName || "-"} (
-                        {ord.paidByLogin || "-"}) · {formatDateTime(ord.createdAt)}
-                      </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[var(--mh-border)] text-xs text-[var(--mh-muted)]">
+                      <div className="flex flex-wrap gap-x-3 gap-y-1">
+                        <span>开单：{ord.openedByLogin || "-"}</span>
+                        <span>收款：{ord.payCodeName || "-"} ({ord.paidByLogin || "-"})</span>
+                        <span className="mh-tabular">{formatDateTime(ord.createdAt)}</span>
+                      </div>
                       <div className="flex items-center gap-2">
                         {ord.status === "paid" && (
                           <button
                             type="button"
                             onClick={() => void handleOrderAction(ord.id, "fulfill")}
-                            className="mh-btn-primary mh-focus px-3 min-h-[36px] text-xs cursor-pointer"
+                            className="mh-btn-primary mh-focus px-3 min-h-[34px] text-xs cursor-pointer"
                           >
                             标记交付
                           </button>
@@ -2151,17 +2493,22 @@ export default function MerchantConsolePage() {
                           ord.status === "fulfilled") && (
                           <button
                             type="button"
-                            onClick={() => void handleOrderAction(ord.id, "cancel")}
-                            className="mh-btn-secondary mh-focus px-3 min-h-[36px] text-xs cursor-pointer"
+                            aria-disabled={Boolean(cancellingOrderId)}
+                            onClick={(e) => {
+                              if (cancellingOrderId) return;
+                              e.currentTarget.focus({ preventScroll: true });
+                              setOrderToCancel(ord);
+                            }}
+                            className="mh-btn-secondary mh-focus px-3 min-h-[34px] text-xs cursor-pointer"
                           >
-                            取消订单
+                            {cancellingOrderId === ord.id ? "取消中…" : "取消订单"}
                           </button>
                         )}
                         {ord.status === "refund_required" && (
                           <button
                             type="button"
                             onClick={() => void handleOrderAction(ord.id, "refund")}
-                            className="mh-btn-dark mh-focus px-3 min-h-[36px] text-xs cursor-pointer"
+                            className="mh-btn-dark mh-focus px-3 min-h-[34px] text-xs cursor-pointer"
                           >
                             确认退款
                           </button>
@@ -2178,7 +2525,7 @@ export default function MerchantConsolePage() {
                     type="button"
                     disabled={orderPage <= 1 || ordersLoading}
                     onClick={() => setOrderPage((p) => Math.max(1, p - 1))}
-                    className="mh-btn-secondary mh-focus px-4 min-h-[40px] cursor-pointer disabled:opacity-40"
+                    className="mh-btn-secondary mh-focus px-4 min-h-[36px] cursor-pointer disabled:opacity-40"
                   >
                     上一页
                   </button>
@@ -2187,7 +2534,7 @@ export default function MerchantConsolePage() {
                     type="button"
                     disabled={!orderHasMore || ordersLoading}
                     onClick={() => setOrderPage((p) => p + 1)}
-                    className="mh-btn-secondary mh-focus px-4 min-h-[40px] cursor-pointer disabled:opacity-40"
+                    className="mh-btn-secondary mh-focus px-4 min-h-[36px] cursor-pointer disabled:opacity-40"
                   >
                     下一页
                   </button>
@@ -2200,264 +2547,91 @@ export default function MerchantConsolePage() {
 
       {/* 5. 销售日报与导出 */}
       {tab === "reports" && (
-        <div className="space-y-4">
-          <div className="mh-card p-4 flex flex-wrap items-center gap-3">
-            <input
-              type="date"
-              max={reportToday || undefined}
-              value={reportDate}
-              onChange={(e) => {
-                setReportDate(e.target.value);
-                void loadReportForDate(e.target.value);
-              }}
-              aria-label="选择日报日期"
-              className="mh-focus h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-            />
-            {reportTimezone && (
-              <span className="px-2.5 py-1 rounded-full bg-[var(--mh-subtle)] text-[11px] text-[var(--mh-muted)]">
-                营业时区：{reportTimezone}
-                {reportToday ? `（今日 ${reportToday}）` : ""}
-              </span>
-            )}
-            <button
-              type="button"
-              disabled={reportLoading || !reportDate}
-              onClick={() => void handleGenerateReport()}
-              className="mh-btn-primary mh-focus px-4 min-h-[40px] text-xs font-semibold cursor-pointer disabled:opacity-50"
-            >
-              {reportLoading ? "计算中..." : "生成 / 刷新当日日报"}
-            </button>
-            {report && (
-              <div className="flex flex-wrap gap-2">
-                {(report.currencies && report.currencies.length > 0
-                  ? report.currencies.map((c) => c.currency)
-                  : [report.currency]
-                ).map((cur) => (
-                  <a
-                    key={cur}
-                    href={api.exportDailyReportCsvUrl(report.date, cur)}
-                    className="mh-btn-secondary mh-focus px-3.5 min-h-[40px] text-xs font-medium inline-flex items-center"
-                  >
-                    导出 {cur} CSV
-                  </a>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {reportError ? (
-            <div className="mh-card p-6 bg-[var(--mh-danger-tint)] text-[var(--mh-danger)] text-sm">
-              {reportError}
-            </div>
-          ) : report ? (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div className="mh-card p-4">
-                  <div className="text-xs text-[var(--mh-muted)]">净营业额 ({report.currency})</div>
-                  <div className="mh-tabular text-xl font-bold text-[var(--mh-accent)]">
-                    {formatMoney(report.currency, report.revenueMinor)}
-                  </div>
-                </div>
-                <div className="mh-card p-4">
-                  <div className="text-xs text-[var(--mh-muted)]">已付款订单 / 售出件数</div>
-                  <div className="mh-tabular text-xl font-bold text-[var(--mh-ink)]">
-                    {report.paidOrders} 单 / {report.itemsSold} 件
-                  </div>
-                  <div className="text-[11px] text-[var(--mh-muted)] mt-0.5">
-                    总单 {report.orders} · 待付 {report.pendingOrders} · 退款 {report.refundOrders}
-                  </div>
-                </div>
-                <div className="mh-card p-4">
-                  <div className="text-xs text-[var(--mh-muted)]">优惠立减</div>
-                  <div className="mh-tabular text-xl font-bold text-[var(--mh-trust)]">
-                    {formatMoney(report.currency, report.discountMinor)}
-                  </div>
-                </div>
-                <div className="mh-card p-4">
-                  <div className="text-xs text-[var(--mh-muted)]">客单均价 / 待退金额</div>
-                  <div className="mh-tabular text-xl font-bold text-[var(--mh-ink)]">
-                    {formatMoney(report.currency, report.averageMinor)} /{" "}
-                    {formatMoney(report.currency, report.refundMinor)}
-                  </div>
-                  {(report.cashTenderedOrders ?? 0) > 0 && (
-                    <div className="text-[11px] text-[var(--mh-muted)] mt-0.5">
-                      现金实收 {report.cashTenderedOrders} 单 · 溢短款{" "}
-                      {formatMoney(report.currency, report.cashOverShortMinor)}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {report.currencies && report.currencies.length > 0 && (
-                <div className="mh-card p-5 space-y-2.5">
-                  <h3 className="text-sm font-bold text-[var(--mh-ink)]">分币种营业汇总</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                    {report.currencies.map((c) => (
-                      <div key={c.currency} className="rounded-[10px] bg-[var(--mh-subtle)] p-3 space-y-1">
-                        <div className="flex justify-between font-bold text-[var(--mh-ink)]">
-                          <span>{c.currency}</span>
-                          <span className="mh-tabular">
-                            {formatMoney(c.currency, c.revenueMinor)}
-                          </span>
-                        </div>
-                        <div className="mh-tabular text-[var(--mh-muted)]">
-                          总单 {c.orders} · 已付 {c.paidOrders} · 优惠{" "}
-                          {formatMoney(c.currency, c.discountMinor)}
-                        </div>
-                        <div className="mh-tabular text-[var(--mh-muted)]">
-                          退款 {formatMoney(c.currency, c.refundMinor)}
-                          {(c.cashTenderedOrders ?? 0) > 0 &&
-                            ` · 现金找零单 ${c.cashTenderedOrders} (溢短 ${formatMoney(c.currency, c.cashOverShortMinor)})`}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {report.events && report.events.length > 0 && (
-                <div className="mh-card p-5 space-y-2.5">
-                  <h3 className="text-sm font-bold text-[var(--mh-ink)]">按活动场次汇总</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                    {report.events.map((ev) => (
-                      <div
-                        key={`${ev.eventId}-${ev.currency}`}
-                        className="rounded-[10px] bg-[var(--mh-subtle)] p-3 flex justify-between gap-2"
-                      >
-                        <div>
-                          <div className="font-semibold text-[var(--mh-ink)]">{ev.name}</div>
-                          <div className="text-[var(--mh-muted)]">
-                            {ev.orders} 单 · 优惠 {formatMoney(ev.currency, ev.discountMinor)}
-                          </div>
-                        </div>
-                        <span className="mh-tabular font-bold text-[var(--mh-accent)]">
-                          {formatMoney(ev.currency, ev.revenueMinor)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {report.topGoods && report.topGoods.length > 0 && (
-                <div className="mh-card p-5 space-y-2.5">
-                  <h3 className="text-sm font-bold text-[var(--mh-ink)]">热销商品排行</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                    {report.topGoods.map((tg, i) => (
-                      <div
-                        key={i}
-                        className="rounded-[10px] bg-[var(--mh-subtle)] p-3 flex justify-between gap-2"
-                      >
-                        <span className="truncate font-medium text-[var(--mh-ink)]">
-                          {tg.name}（{tg.quantity} 件）
-                        </span>
-                        <span className="mh-tabular font-bold shrink-0">
-                          {formatMoney(tg.currency, tg.revenueMinor)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {report.payCodes && report.payCodes.length > 0 && (
-                <div className="mh-card p-5 space-y-2.5">
-                  <h3 className="text-sm font-bold text-[var(--mh-ink)]">收款方式汇总</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                    {report.payCodes.map((pc, i) => (
-                      <div key={i} className="rounded-[10px] bg-[var(--mh-subtle)] p-3 flex justify-between">
-                        <span>
-                          {pc.name}（{pc.orders} 单）
-                        </span>
-                        <span className="mh-tabular font-bold">
-                          {formatMoney(pc.currency, pc.revenueMinor)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="mh-card p-8 text-center text-sm text-[var(--mh-muted)]">
-              {reportNotGenerated
-                ? "该日期尚未生成日报，点击上方“生成 / 刷新当日日报”即可生成快照。"
-                : "请选择日期并加载日报。"}
-            </div>
-          )}
-        </div>
+        <MerchantDailyReport
+          date={reportDate}
+          today={reportToday}
+          timezone={reportTimezone}
+          state={currentReport}
+          onDateChange={(date) => {
+            if (date === reportDate) return;
+            latestReportRequest.current += 1;
+            setSelectedReportDate(date);
+            setReportState(null);
+          }}
+          onGenerate={() => void requestReport(reportDate, true)}
+        />
       )}
 
       {/* 6. 收款方式 */}
       {tab === "paycodes" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-          <form onSubmit={(e) => void handleCreatePayCode(e)} className="mh-card p-5 space-y-3">
-            <h2 className="text-base font-bold text-[var(--mh-ink)]">添加收款方式</h2>
-            <select
-              value={payForm.kind}
-              onChange={(e) =>
-                setPayForm({
-                  ...payForm,
-                  kind: e.target.value as "cash" | "qr",
-                  currency: e.target.value === "cash" ? "" : payForm.currency,
-                })
-              }
-              aria-label="收款类型"
-              className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-            >
-              <option value="cash">现金收款</option>
-              <option value="qr">收款码图片</option>
-            </select>
-            <input
-              required
-              maxLength={40}
-              placeholder="方式名称（如 现金 / 微信收款码）"
-              value={payForm.name}
-              onChange={(e) => setPayForm({ ...payForm, name: e.target.value })}
-              className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-sm"
-            />
-            {payForm.kind === "cash" ? (
-              <p className="text-[11px] text-[var(--mh-muted)] rounded-[8px] bg-[var(--mh-subtle)] px-3 py-2">
-                现金方式创建时默认适用全币种；如需限定单一币种，请在创建后点击“编辑”修改。
-              </p>
-            ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+          <form onSubmit={(e) => void handleCreatePayCode(e)} className="mh-card p-4 space-y-3">
+            <h2 className="text-sm font-semibold text-[var(--mh-ink)]">添加收款方式</h2>
+            <MerchantField label="收款类型">
+              <select
+                value={payForm.kind}
+                onChange={(e) =>
+                  setPayForm({
+                    ...payForm,
+                    kind: e.target.value as "cash" | "qr",
+                    currency: e.target.value === "cash" ? "" : payForm.currency,
+                  })
+                }
+                className="mh-focus min-w-0 w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+              >
+                <option value="cash">现金</option>
+                <option value="qr">收款码</option>
+              </select>
+            </MerchantField>
+            <MerchantField label="名称">
+              <input
+                required
+                maxLength={40}
+                placeholder="如：现金 / 微信收款码"
+                value={payForm.name}
+                onChange={(e) => setPayForm({ ...payForm, name: e.target.value })}
+                className="mh-focus min-w-0 w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm"
+              />
+            </MerchantField>
+            {payForm.kind === "qr" && (
               <>
-                <select
-                  value={payForm.currency}
-                  onChange={(e) => setPayForm({ ...payForm, currency: e.target.value })}
-                  aria-label="收款码适用币种"
-                  className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-                >
-                  <option value="">通用币种（全币种适用）</option>
-                  <option value="MYR">MYR</option>
-                  <option value="SGD">SGD</option>
-                  <option value="CNY">CNY</option>
-                </select>
-                <label className="block text-xs text-[var(--mh-muted)]">
-                  <span>选择二维码图片（JPG/PNG/WebP）</span>
+                <MerchantField label="适用币种">
+                  <select
+                    value={payForm.currency}
+                    onChange={(e) => setPayForm({ ...payForm, currency: e.target.value })}
+                    className="mh-focus min-w-0 w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+                  >
+                    <option value="">全币种</option>
+                    <option value="MYR">MYR</option>
+                    <option value="SGD">SGD</option>
+                    <option value="CNY">CNY</option>
+                  </select>
+                </MerchantField>
+                <label className="block space-y-1.5 text-xs text-[var(--mh-muted)]">
+                  <span>收款码图片（JPG/PNG/WebP）</span>
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
                     onChange={(e) => setPayFile(e.target.files?.[0] || null)}
-                    className="mt-1 block w-full text-xs"
+                    className="block w-full text-xs"
                   />
                 </label>
               </>
             )}
-            <label className="flex items-center gap-2 text-xs">
+            <label className="flex items-center gap-2 text-xs text-[var(--mh-ink)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={payForm.isDefault}
                 onChange={(e) => setPayForm({ ...payForm, isDefault: e.target.checked })}
               />
-              <span>设为收银台默认方式</span>
+              <span>设为默认收款方式</span>
             </label>
             <button
               type="submit"
               disabled={submitting}
-              className="mh-btn-primary mh-focus w-full min-h-[40px] text-xs font-semibold cursor-pointer disabled:opacity-50"
+              className="mh-btn-primary mh-focus w-full min-h-[40px] text-sm font-medium cursor-pointer disabled:opacity-50"
             >
-              {submitting ? "保存中..." : "添加收款方式"}
+              {submitting ? "保存中..." : "添加"}
             </button>
           </form>
 
@@ -2465,41 +2639,45 @@ export default function MerchantConsolePage() {
             {editingPayCode && (
               <form
                 onSubmit={(e) => void handleSavePayCodeEdit(e)}
-                className="mh-card p-4 space-y-3 border-[var(--mh-accent)]"
+                className="mh-card p-4 space-y-3 border-[var(--mh-accent-border)]"
               >
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-[var(--mh-ink)]">
-                    编辑收款方式：{editingPayCode.name}
+                  <h3 className="text-sm font-semibold text-[var(--mh-ink)]">
+                    编辑：{editingPayCode.name}
                   </h3>
                   <button
                     type="button"
                     onClick={() => setEditingPayCode(null)}
-                    className="text-xs text-[var(--mh-muted)] cursor-pointer"
+                    className="text-xs text-[var(--mh-muted)] hover:text-[var(--mh-ink)] cursor-pointer"
                   >
                     关闭
                   </button>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input
-                    required
-                    maxLength={40}
-                    value={editPayForm.name}
-                    onChange={(e) => setEditPayForm({ ...editPayForm, name: e.target.value })}
-                    className="mh-focus h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-                  />
-                  <select
-                    value={editPayForm.currency}
-                    onChange={(e) => setEditPayForm({ ...editPayForm, currency: e.target.value })}
-                    className="mh-focus h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-                  >
-                    <option value="">全币种适用</option>
-                    <option value="MYR">MYR</option>
-                    <option value="SGD">SGD</option>
-                    <option value="CNY">CNY</option>
-                  </select>
+                  <MerchantField label="名称">
+                    <input
+                      required
+                      maxLength={40}
+                      value={editPayForm.name}
+                      onChange={(e) => setEditPayForm({ ...editPayForm, name: e.target.value })}
+                      className="mh-focus min-w-0 h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+                    />
+                  </MerchantField>
+                  <MerchantField label="适用币种">
+                    <select
+                      value={editPayForm.currency}
+                      onChange={(e) => setEditPayForm({ ...editPayForm, currency: e.target.value })}
+                      className="mh-focus min-w-0 h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+                    >
+                      <option value="">全币种</option>
+                      <option value="MYR">MYR</option>
+                      <option value="SGD">SGD</option>
+                      <option value="CNY">CNY</option>
+                    </select>
+                  </MerchantField>
                 </div>
                 <div className="flex flex-wrap items-center gap-4 text-xs">
-                  <label className="flex items-center gap-2">
+                  <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={editPayForm.isDefault}
@@ -2507,9 +2685,9 @@ export default function MerchantConsolePage() {
                         setEditPayForm({ ...editPayForm, isDefault: e.target.checked })
                       }
                     />
-                    <span>默认方式</span>
+                    <span>默认</span>
                   </label>
-                  <label className="flex items-center gap-2">
+                  <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={editPayForm.isEnabled}
@@ -2517,14 +2695,14 @@ export default function MerchantConsolePage() {
                         setEditPayForm({ ...editPayForm, isEnabled: e.target.checked })
                       }
                     />
-                    <span>已启用</span>
+                    <span>启用</span>
                   </label>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="mh-btn-primary mh-focus px-4 min-h-[36px] text-xs font-semibold cursor-pointer ml-auto"
+                    className="mh-btn-primary mh-focus px-4 min-h-[34px] text-xs font-medium cursor-pointer ml-auto"
                   >
-                    保存修改
+                    保存
                   </button>
                 </div>
               </form>
@@ -2532,7 +2710,7 @@ export default function MerchantConsolePage() {
 
             {payCodes.length === 0 ? (
               <div className="mh-card p-8 text-center text-sm text-[var(--mh-muted)]">
-                暂无收款方式，请在左侧添加现金或二维码收款方式。
+                暂无收款方式
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2546,28 +2724,29 @@ export default function MerchantConsolePage() {
                         <SafeImg
                           src={pc.imageURL}
                           alt={pc.name}
-                          className="w-12 h-12 rounded-[8px] object-contain border border-[var(--mh-border)] bg-white shrink-0"
+                          className="w-12 h-12 rounded-[var(--mh-radius-inner)] object-contain border border-[var(--mh-border)] bg-[var(--mh-surface)] shrink-0"
                           fallbackNode={
-                            <div className="w-12 h-12 rounded-[8px] bg-[var(--mh-subtle)] border border-[var(--mh-border)] flex items-center justify-center text-[10px] text-[var(--mh-muted)] text-center px-1 shrink-0">
-                              码图不可用
+                            <div className="w-12 h-12 rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] border border-[var(--mh-border)] flex items-center justify-center text-xs text-[var(--mh-muted)] text-center px-1 shrink-0">
+                              无图
                             </div>
                           }
                         />
                       )}
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-bold text-sm text-[var(--mh-ink)] truncate">
+                          <span className="font-semibold text-sm text-[var(--mh-ink)] truncate">
                             {pc.name}
                           </span>
                           {pc.isDefault && (
-                            <span className="px-2 py-0.5 rounded-full text-[11px] bg-[var(--mh-accent-tint)] text-[var(--mh-accent)]">
+                            <span className="px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs bg-[var(--mh-accent-tint)] text-[var(--mh-accent-text)]">
                               默认
                             </span>
                           )}
                         </div>
-                        <div className="text-xs text-[var(--mh-muted)]">
-                          {pc.kind === "cash" ? "现金" : "扫码"} · {pc.currency || "全币种"} ·{" "}
-                          {pc.isEnabled ? "已启用" : "已停用"}
+                        <div className="flex flex-wrap gap-x-2.5 text-xs text-[var(--mh-muted)]">
+                          <span>{pc.kind === "cash" ? "现金" : "扫码"}</span>
+                          <span>{pc.currency || "全币种"}</span>
+                          <span>{pc.isEnabled ? "已启用" : "已停用"}</span>
                         </div>
                       </div>
                     </div>
@@ -2583,7 +2762,7 @@ export default function MerchantConsolePage() {
                             isEnabled: pc.isEnabled,
                           });
                         }}
-                        className="mh-btn-secondary mh-focus px-2.5 min-h-[36px] text-xs cursor-pointer"
+                        className="mh-btn-secondary mh-focus px-2.5 min-h-[34px] text-xs cursor-pointer"
                       >
                         编辑
                       </button>
@@ -2605,7 +2784,7 @@ export default function MerchantConsolePage() {
                               showToast(err instanceof Error ? err.message : "操作失败"),
                             );
                         }}
-                        className="mh-btn-secondary mh-focus px-2.5 min-h-[36px] text-xs cursor-pointer"
+                        className="mh-btn-secondary mh-focus px-2.5 min-h-[34px] text-xs cursor-pointer"
                       >
                         {pc.isEnabled ? "停用" : "启用"}
                       </button>
@@ -2620,49 +2799,53 @@ export default function MerchantConsolePage() {
 
       {/* 7. 销售账号 */}
       {tab === "sales" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-          <form onSubmit={(e) => void handleCreateSales(e)} className="mh-card p-5 space-y-3">
-            <h2 className="text-base font-bold text-[var(--mh-ink)]">新建现场销售员账号</h2>
-            <input
-              required
-              minLength={3}
-              maxLength={32}
-              placeholder="登录账号（3–32 位，无空格）"
-              value={salesForm.loginName}
-              onChange={(e) => setSalesForm({ ...salesForm, loginName: e.target.value })}
-              className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-sm"
-            />
-            <input
-              required
-              minLength={8}
-              maxLength={72}
-              type="password"
-              placeholder="初始密码（8–72 位）"
-              value={salesForm.password}
-              onChange={(e) => setSalesForm({ ...salesForm, password: e.target.value })}
-              className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-sm"
-            />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+          <form onSubmit={(e) => void handleCreateSales(e)} className="mh-card p-4 space-y-3">
+            <h2 className="text-sm font-semibold text-[var(--mh-ink)]">新建销售员账号</h2>
+            <MerchantField label="登录账号">
+              <input
+                required
+                minLength={3}
+                maxLength={32}
+                placeholder="3–32 位，无空格"
+                value={salesForm.loginName}
+                onChange={(e) => setSalesForm({ ...salesForm, loginName: e.target.value })}
+                className="mh-focus min-w-0 w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm"
+              />
+            </MerchantField>
+            <MerchantField label="初始密码">
+              <input
+                required
+                minLength={8}
+                maxLength={72}
+                type="password"
+                placeholder="8–72 位"
+                value={salesForm.password}
+                onChange={(e) => setSalesForm({ ...salesForm, password: e.target.value })}
+                className="mh-focus min-w-0 w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm"
+              />
+            </MerchantField>
             <button
               type="submit"
               disabled={submitting}
-              className="mh-btn-primary mh-focus w-full min-h-[40px] text-xs font-semibold cursor-pointer disabled:opacity-50"
+              className="mh-btn-primary mh-focus w-full min-h-[40px] text-sm font-medium cursor-pointer disabled:opacity-50"
             >
-              创建销售员账号
+              创建账号
             </button>
           </form>
-          <div className="lg:col-span-2 space-y-2.5">
+          <div className="lg:col-span-2 space-y-3">
             {sales.length === 0 ? (
               <div className="mh-card p-8 text-center text-sm text-[var(--mh-muted)]">
-                暂无现场销售员账号，店主本人也可直接使用 /counter 开单。
+                暂无销售员账号
               </div>
             ) : (
               sales.map((person) => (
                 <div key={person.id} className="mh-card p-4 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="font-bold text-sm text-[var(--mh-ink)]">{person.loginName}</div>
+                    <div className="space-y-0.5">
+                      <div className="font-semibold text-sm text-[var(--mh-ink)]">{person.loginName}</div>
                       <div className="text-xs text-[var(--mh-muted)]">
-                        {person.enabled ? "已启用（可登录 /counter 开单）" : "已停用"}
+                        {person.enabled ? "已启用" : "已停用"}
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -2672,7 +2855,7 @@ export default function MerchantConsolePage() {
                           setResetPwdUserId((cur) => (cur === person.id ? "" : person.id));
                           setResetPwdValue("");
                         }}
-                        className="mh-btn-secondary mh-focus px-3 min-h-[36px] text-xs cursor-pointer"
+                        className="mh-btn-secondary mh-focus px-3 min-h-[34px] text-xs cursor-pointer"
                       >
                         重置密码
                       </button>
@@ -2689,28 +2872,30 @@ export default function MerchantConsolePage() {
                               showToast(err instanceof Error ? err.message : "操作失败"),
                             );
                         }}
-                        className="mh-btn-secondary mh-focus px-3.5 min-h-[36px] text-xs cursor-pointer"
+                        className="mh-btn-secondary mh-focus px-3 min-h-[34px] text-xs cursor-pointer"
                       >
-                        {person.enabled ? "停用账号" : "重新启用"}
+                        {person.enabled ? "停用" : "启用"}
                       </button>
                     </div>
                   </div>
                   {resetPwdUserId === person.id && (
-                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--mh-border)]">
-                      <input
-                        type="password"
-                        minLength={8}
-                        maxLength={72}
-                        placeholder="输入新密码（8–72 位）"
-                        value={resetPwdValue}
-                        onChange={(e) => setResetPwdValue(e.target.value)}
-                        className="mh-focus flex-1 min-w-[160px] h-9 px-3 rounded-[8px] border border-[var(--mh-border)] text-xs"
-                      />
+                    <div className="flex flex-wrap items-end gap-2 pt-2.5 border-t border-[var(--mh-border)]">
+                      <MerchantField label="新密码" className="flex-[1_1_160px]">
+                        <input
+                          type="password"
+                          minLength={8}
+                          maxLength={72}
+                          placeholder="8–72 位"
+                          value={resetPwdValue}
+                          onChange={(e) => setResetPwdValue(e.target.value)}
+                          className="mh-focus min-w-0 h-9 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+                        />
+                      </MerchantField>
                       <button
                         type="button"
                         disabled={submitting}
                         onClick={() => void handleResetSalesPassword(person.id)}
-                        className="mh-btn-primary mh-focus px-3 min-h-[36px] text-xs font-semibold cursor-pointer"
+                        className="mh-btn-primary mh-focus px-3.5 min-h-[36px] text-xs font-medium cursor-pointer"
                       >
                         确认重置
                       </button>
@@ -2725,107 +2910,115 @@ export default function MerchantConsolePage() {
 
       {/* 8. 店铺资料与操作留痕 */}
       {tab === "settings" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-          <form onSubmit={(e) => void handleSaveShop(e)} className="mh-card p-5 space-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+          <form onSubmit={(e) => void handleSaveShop(e)} className="mh-card p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[var(--mh-ink)]">店铺公开资料</h2>
+              <h2 className="text-sm font-semibold text-[var(--mh-ink)]">店铺资料</h2>
               {shop && (
                 <span
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium ${
+                  className={`px-2 py-0.5 rounded-[var(--mh-radius-control)] text-xs font-medium ${
                     shop.isEnabled
                       ? "bg-[var(--mh-trust-tint)] text-[var(--mh-trust)]"
                       : "bg-[var(--mh-danger-tint)] text-[var(--mh-danger)]"
                   }`}
                 >
-                  状态（只读）：{shop.isEnabled ? "正常营业" : "已被平台停用"}
+                  {shop.isEnabled ? "营业中" : "已停用"}
                 </span>
               )}
             </div>
-            <input
-              required
-              maxLength={80}
-              value={shopForm.name}
-              onChange={(e) => setShopForm({ ...shopForm, name: e.target.value })}
-              placeholder="店铺名称（1–80 字）"
-              className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-sm"
-            />
-            <textarea
-              rows={3}
-              maxLength={2000}
-              value={shopForm.notice}
-              onChange={(e) => setShopForm({ ...shopForm, notice: e.target.value })}
-              placeholder="店铺公告"
-              className="mh-focus w-full p-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-            />
+            <MerchantField label="店铺名称">
+              <input
+                required
+                maxLength={80}
+                value={shopForm.name}
+                onChange={(e) => setShopForm({ ...shopForm, name: e.target.value })}
+                className="mh-focus min-w-0 w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm"
+              />
+            </MerchantField>
+            <MerchantField label="店铺公告">
+              <textarea
+                rows={3}
+                maxLength={2000}
+                value={shopForm.notice}
+                onChange={(e) => setShopForm({ ...shopForm, notice: e.target.value })}
+                className="mh-focus min-w-0 w-full p-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+              />
+            </MerchantField>
             <div className="grid grid-cols-2 gap-2">
-              <input
-                maxLength={120}
-                value={shopForm.contact}
-                onChange={(e) => setShopForm({ ...shopForm, contact: e.target.value })}
-                placeholder="联系方式"
-                className="mh-focus h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-              />
-              <input
-                maxLength={40}
-                value={shopForm.boothNumber}
-                onChange={(e) => setShopForm({ ...shopForm, boothNumber: e.target.value })}
-                placeholder="默认摊位号（首尾勿留空格）"
-                className="mh-focus h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-              />
+              <MerchantField label="联系方式">
+                <input
+                  maxLength={120}
+                  value={shopForm.contact}
+                  onChange={(e) => setShopForm({ ...shopForm, contact: e.target.value })}
+                  className="mh-focus min-w-0 h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+                />
+              </MerchantField>
+              <MerchantField label="默认摊位号">
+                <input
+                  maxLength={40}
+                  value={shopForm.boothNumber}
+                  onChange={(e) => setShopForm({ ...shopForm, boothNumber: e.target.value })}
+                  className="mh-focus min-w-0 h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+                />
+              </MerchantField>
             </div>
-            <select
-              value={shopForm.defaultCurrency}
-              onChange={(e) => setShopForm({ ...shopForm, defaultCurrency: e.target.value })}
-              aria-label="店铺默认币种"
-              className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-xs"
-            >
-              <option value="MYR">默认币种 MYR (RM)</option>
-              <option value="CNY">默认币种 CNY (¥)</option>
-              <option value="SGD">默认币种 SGD (S$)</option>
-            </select>
+            <MerchantField label="默认币种">
+              <select
+                value={shopForm.defaultCurrency}
+                onChange={(e) => setShopForm({ ...shopForm, defaultCurrency: e.target.value })}
+                className="mh-focus min-w-0 w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+              >
+                <option value="MYR">MYR (RM)</option>
+                <option value="CNY">CNY (¥)</option>
+                <option value="SGD">SGD (S$)</option>
+              </select>
+            </MerchantField>
             <button
               type="submit"
               disabled={submitting}
-              className="mh-btn-primary mh-focus w-full min-h-[42px] text-xs font-semibold cursor-pointer disabled:opacity-50"
+              className="mh-btn-primary mh-focus w-full min-h-[40px] text-sm font-medium cursor-pointer disabled:opacity-50"
             >
-              {submitting ? "保存中..." : "保存店铺资料"}
+              {submitting ? "保存中..." : "保存"}
             </button>
           </form>
 
-          <div className="mh-card p-5 space-y-3">
+          <div className="mh-card p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-[var(--mh-ink)]">近期店铺操作留痕</h2>
+              <h2 className="text-sm font-semibold text-[var(--mh-ink)]">操作记录</h2>
               <button
                 type="button"
                 disabled={auditLoading}
                 onClick={() => void refreshAudit()}
-                className="mh-btn-secondary mh-focus px-3 min-h-[36px] text-xs cursor-pointer"
+                className="mh-btn-secondary mh-focus px-3 min-h-[34px] text-xs cursor-pointer"
               >
                 {auditLoading ? "加载中..." : "刷新"}
               </button>
             </div>
-            <input
-              type="search"
-              value={auditSearch}
-              onChange={(e) => setAuditSearch(e.target.value)}
-              placeholder="搜索操作类型 / 操作人 / 对象..."
-              className="mh-focus w-full h-10 px-3 rounded-[10px] bg-[var(--mh-subtle)] text-xs"
-            />
+            <MerchantField label="搜索">
+              <input
+                type="search"
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+                placeholder="操作类型 / 操作人 / 对象"
+                className="mh-focus min-w-0 w-full h-10 px-3 rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] text-xs"
+              />
+            </MerchantField>
             {auditLogs.length === 0 ? (
               <div className="py-8 text-center text-xs text-[var(--mh-muted)]">
-                暂无匹配的操作留痕记录
+                暂无操作记录
               </div>
             ) : (
               <div className="space-y-2 max-h-96 overflow-y-auto">
                 {auditLogs.map((log, i) => (
                   <div
                     key={i}
-                    className="rounded-[10px] bg-[var(--mh-subtle)] p-3 flex items-center justify-between gap-2 text-xs"
+                    className="rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] p-3 flex items-center justify-between gap-2 text-xs"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 space-y-0.5">
                       <div className="font-semibold text-[var(--mh-ink)]">{log.action}</div>
-                      <div className="text-[var(--mh-muted)] truncate">
-                        {log.actorLogin} · {log.subjectLabel || log.subjectId}
+                      <div className="flex flex-wrap gap-x-2 text-[var(--mh-muted)] truncate">
+                        <span>{log.actorLogin}</span>
+                        <span>{log.subjectLabel || log.subjectId}</span>
                       </div>
                     </div>
                     <span className="mh-tabular text-[var(--mh-muted)] shrink-0">
@@ -2836,12 +3029,12 @@ export default function MerchantConsolePage() {
               </div>
             )}
             {(auditPage > 1 || auditHasMore) && (
-              <div className="flex items-center justify-between pt-2 border-t border-[var(--mh-border)] text-xs">
+              <div className="flex items-center justify-between pt-2.5 border-t border-[var(--mh-border)] text-xs">
                 <button
                   type="button"
                   disabled={auditPage <= 1 || auditLoading}
                   onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
-                  className="mh-btn-secondary mh-focus px-3 min-h-[36px] cursor-pointer disabled:opacity-40"
+                  className="mh-btn-secondary mh-focus px-3 min-h-[34px] cursor-pointer disabled:opacity-40"
                 >
                   上一页
                 </button>
@@ -2850,7 +3043,7 @@ export default function MerchantConsolePage() {
                   type="button"
                   disabled={!auditHasMore || auditLoading}
                   onClick={() => setAuditPage((p) => p + 1)}
-                  className="mh-btn-secondary mh-focus px-3 min-h-[36px] cursor-pointer disabled:opacity-40"
+                  className="mh-btn-secondary mh-focus px-3 min-h-[34px] cursor-pointer disabled:opacity-40"
                 >
                   下一页
                 </button>
@@ -2860,34 +3053,77 @@ export default function MerchantConsolePage() {
         </div>
       )}
 
+      {tab === "orders" && orderToCancel && (
+        <div className="fixed inset-0 z-50 bg-[#1c2024]/45 flex items-center justify-center p-4">
+          <div
+            ref={cancelOrderModal}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="merchant-cancel-order-title"
+            aria-describedby="merchant-cancel-order-amount merchant-cancel-order-consequence"
+            className="mh-card w-full max-w-md p-5 space-y-4"
+          >
+            <h2 id="merchant-cancel-order-title" className="text-sm font-semibold text-[var(--mh-ink)]">
+              取消订单 #{orderToCancel.number}？
+            </h2>
+            <p id="merchant-cancel-order-amount" className="mh-tabular text-sm font-semibold text-[var(--mh-ink)]">
+              {orderToCancel.priceLabel || formatMoney(orderToCancel.currency, orderToCancel.totalMinor)}
+            </p>
+            <p id="merchant-cancel-order-consequence" className="text-xs text-[var(--mh-muted)] leading-relaxed">
+              {orderToCancel.status === "pending"
+                ? "取消后将释放已预留库存。"
+                : "订单将转为待退款。退款完成后请返回列表确认并恢复库存。"}
+            </p>
+            <div className="flex justify-end flex-wrap gap-2">
+              <button
+                type="button"
+                data-modal-autofocus
+                onClick={() => setOrderToCancel(null)}
+                className="mh-btn-secondary mh-focus px-4 min-h-[38px] text-xs font-medium cursor-pointer"
+              >
+                保留
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmOrderCancel()}
+                className="mh-focus px-4 min-h-[38px] rounded-[var(--mh-radius-inner)] border border-[var(--mh-danger-border)] bg-[var(--mh-danger-tint)] text-[var(--mh-danger)] text-xs font-medium cursor-pointer"
+              >
+                确认取消
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 商品编辑器弹窗 */}
-      {editingGood && (
+      {tab === "goods" && editingGood && (
         <div
-          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#1c2024]/45 flex items-center justify-center p-4"
           onClick={() => setEditingGood(null)}
         >
           <div
+            ref={goodEditorModal}
             role="dialog"
             aria-modal="true"
-            aria-label={`编辑商品 ${editingGood.name}`}
-            className="mh-card w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-5"
+            aria-labelledby="merchant-good-editor-title"
+            className="mh-card w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-bold text-[var(--mh-ink)]">
+              <h2 id="merchant-good-editor-title" className="text-sm font-semibold text-[var(--mh-ink)]">
                 编辑商品：{editingGood.name}
               </h2>
               <button
                 type="button"
                 onClick={() => setEditingGood(null)}
-                className="mh-btn-secondary mh-focus px-3 min-h-[36px] text-xs cursor-pointer"
+                className="mh-btn-secondary mh-focus px-3 min-h-[34px] text-xs cursor-pointer"
               >
                 关闭
               </button>
             </div>
 
             {editGoodError && (
-              <div className="rounded-[10px] bg-[var(--mh-danger-tint)] p-3 text-xs text-[var(--mh-danger)]">
+              <div role="alert" className="rounded-[var(--mh-radius-inner)] bg-[var(--mh-danger-tint)] p-3 text-xs text-[var(--mh-danger)]">
                 {editGoodError}
               </div>
             )}
@@ -2897,11 +3133,12 @@ export default function MerchantConsolePage() {
                 <label className="sm:col-span-2 space-y-1 text-xs text-[var(--mh-muted)]">
                   <span>商品名称</span>
                   <input
+                    data-modal-autofocus
                     required
                     maxLength={120}
                     value={editGoodName}
                     onChange={(e) => setEditGoodName(e.target.value)}
-                    className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-sm text-[var(--mh-ink)]"
+                    className="mh-focus w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm text-[var(--mh-ink)]"
                   />
                 </label>
                 <label className="space-y-1 text-xs text-[var(--mh-muted)]">
@@ -2913,34 +3150,34 @@ export default function MerchantConsolePage() {
                     step={1}
                     value={editGoodStock}
                     onChange={(e) => setEditGoodStock(e.target.value)}
-                    className="mh-focus w-full h-10 px-3 rounded-[10px] border border-[var(--mh-border)] text-sm text-[var(--mh-ink)]"
+                    className="mh-focus w-full h-10 px-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-sm text-[var(--mh-ink)]"
                   />
                 </label>
               </div>
               <label className="block space-y-1 text-xs text-[var(--mh-muted)]">
-                <span>商品描述</span>
+                <span>商品说明</span>
                 <textarea
                   rows={2}
                   maxLength={4000}
                   value={editGoodDesc}
                   onChange={(e) => setEditGoodDesc(e.target.value)}
-                  className="mh-focus w-full p-3 rounded-[10px] border border-[var(--mh-border)] text-xs text-[var(--mh-ink)]"
+                  className="mh-focus w-full p-3 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs text-[var(--mh-ink)]"
                 />
               </label>
 
               {editGoodListings.length > 0 && (
                 <div className="space-y-2.5">
-                  <div className="text-xs font-semibold text-[var(--mh-ink)]">各场次价格与阶梯优惠</div>
+                  <div className="text-xs font-semibold text-[var(--mh-ink)]">各场次定价</div>
                   {editGoodListings.map((ls, idx) => (
                     <div
                       key={ls.listingId}
-                      className="rounded-[10px] bg-[var(--mh-subtle)] p-3 space-y-2 text-xs"
+                      className="rounded-[var(--mh-radius-inner)] bg-[var(--mh-subtle)] p-3 space-y-2 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-bold text-[var(--mh-ink)]">
+                        <span className="font-semibold text-[var(--mh-ink)]">
                           {ls.eventName} ({ls.currency})
                         </span>
-                        <label className="flex items-center gap-1.5">
+                        <label className="flex items-center gap-1.5 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={ls.isListed}
@@ -2955,21 +3192,23 @@ export default function MerchantConsolePage() {
                           <span>在售</span>
                         </label>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0.01"
-                          value={ls.price}
-                          onChange={(e) =>
-                            setEditGoodListings((prev) =>
-                              prev.map((r, i) =>
-                                i === idx ? { ...r, price: e.target.value } : r,
-                              ),
-                            )
-                          }
-                          className="mh-focus w-32 h-9 px-2.5 rounded-[8px] border border-[var(--mh-border)] bg-white text-xs"
-                        />
+                      <div className="flex flex-wrap items-end gap-2">
+                        <MerchantField label="单价">
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            value={ls.price}
+                            onChange={(e) =>
+                              setEditGoodListings((prev) =>
+                                prev.map((r, i) =>
+                                  i === idx ? { ...r, price: e.target.value } : r,
+                                ),
+                              )
+                            }
+                            className="mh-focus min-w-0 w-32 h-9 px-2.5 rounded-[var(--mh-radius-control)] border border-[var(--mh-border-strong)] bg-[var(--mh-surface)] text-xs"
+                          />
+                        </MerchantField>
                         <button
                           type="button"
                           onClick={() =>
@@ -2981,57 +3220,59 @@ export default function MerchantConsolePage() {
                               ),
                             )
                           }
-                          className="text-xs font-semibold text-[var(--mh-accent)] cursor-pointer"
+                          className="h-9 text-xs font-medium text-[var(--mh-accent-text)] cursor-pointer"
                         >
                           + 阶梯价
                         </button>
                       </div>
                       {ls.tiers.map((t, tIdx) => (
-                        <div key={tIdx} className="grid grid-cols-[1fr_1fr_auto] gap-1.5 items-center">
-                          <input
-                            type="number"
-                            min={2}
-                            max={100000}
-                            placeholder="件数"
-                            value={t.quantity}
-                            onChange={(e) =>
-                              setEditGoodListings((prev) =>
-                                prev.map((r, i) =>
-                                  i === idx
-                                    ? {
-                                        ...r,
-                                        tiers: r.tiers.map((tr, ti) =>
-                                          ti === tIdx ? { ...tr, quantity: e.target.value } : tr,
-                                        ),
-                                      }
-                                    : r,
-                                ),
-                              )
-                            }
-                            className="mh-focus h-8 px-2 rounded-[8px] border border-[var(--mh-border)] bg-white text-xs"
-                          />
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0.01"
-                            placeholder="总价"
-                            value={t.price}
-                            onChange={(e) =>
-                              setEditGoodListings((prev) =>
-                                prev.map((r, i) =>
-                                  i === idx
-                                    ? {
-                                        ...r,
-                                        tiers: r.tiers.map((tr, ti) =>
-                                          ti === tIdx ? { ...tr, price: e.target.value } : tr,
-                                        ),
-                                      }
-                                    : r,
-                                ),
-                              )
-                            }
-                            className="mh-focus h-8 px-2 rounded-[8px] border border-[var(--mh-border)] bg-white text-xs"
-                          />
+                        <div key={tIdx} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-1.5 items-end">
+                          <MerchantField label="件数">
+                            <input
+                              type="number"
+                              min={2}
+                              max={100000}
+                              value={t.quantity}
+                              onChange={(e) =>
+                                setEditGoodListings((prev) =>
+                                  prev.map((r, i) =>
+                                    i === idx
+                                      ? {
+                                          ...r,
+                                          tiers: r.tiers.map((tr, ti) =>
+                                            ti === tIdx ? { ...tr, quantity: e.target.value } : tr,
+                                          ),
+                                        }
+                                      : r,
+                                  ),
+                                )
+                              }
+                              className="mh-focus min-w-0 h-8 px-2 rounded-[var(--mh-radius-control)] border border-[var(--mh-border-strong)] bg-[var(--mh-surface)] text-xs"
+                            />
+                          </MerchantField>
+                          <MerchantField label="总价">
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0.01"
+                              value={t.price}
+                              onChange={(e) =>
+                                setEditGoodListings((prev) =>
+                                  prev.map((r, i) =>
+                                    i === idx
+                                      ? {
+                                          ...r,
+                                          tiers: r.tiers.map((tr, ti) =>
+                                            ti === tIdx ? { ...tr, price: e.target.value } : tr,
+                                          ),
+                                        }
+                                      : r,
+                                  ),
+                                )
+                              }
+                              className="mh-focus min-w-0 h-8 px-2 rounded-[var(--mh-radius-control)] border border-[var(--mh-border-strong)] bg-[var(--mh-surface)] text-xs"
+                            />
+                          </MerchantField>
                           <button
                             type="button"
                             onClick={() =>
@@ -3043,9 +3284,9 @@ export default function MerchantConsolePage() {
                                 ),
                               )
                             }
-                            className="px-2 text-xs text-[var(--mh-danger)] cursor-pointer"
+                            className="px-2 h-8 text-xs text-[var(--mh-danger)] cursor-pointer"
                           >
-                            删
+                            移除
                           </button>
                         </div>
                       ))}
@@ -3057,44 +3298,47 @@ export default function MerchantConsolePage() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="mh-btn-primary mh-focus w-full min-h-[42px] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="mh-btn-primary mh-focus w-full min-h-[40px] text-sm font-medium cursor-pointer disabled:opacity-50"
               >
-                {submitting ? "保存中..." : "保存商品基础信息与定价"}
+                {submitting ? "保存中..." : "保存"}
               </button>
             </form>
 
             {/* 新增其他活动上架 */}
             {availableEventsForEditingGood.length > 0 && (
               <div className="pt-4 border-t border-[var(--mh-border)] space-y-2.5 text-xs">
-                <div className="font-bold text-[var(--mh-ink)]">将该商品上架到其他活动场次</div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <select
-                    value={addListingEventId}
-                    onChange={(e) => setAddListingEventId(e.target.value)}
-                    className="mh-focus h-9 px-2.5 rounded-[8px] border border-[var(--mh-border)] text-xs"
-                  >
-                    {availableEventsForEditingGood.map((ev) => (
-                      <option key={ev.id} value={ev.id}>
-                        {ev.name} ({ev.currency})
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
-                    placeholder="售价"
-                    value={addListingPrice}
-                    onChange={(e) => setAddListingPrice(e.target.value)}
-                    className="mh-focus h-9 px-2.5 rounded-[8px] border border-[var(--mh-border)] text-xs"
-                  />
+                <div className="font-semibold text-[var(--mh-ink)]">上架到其他活动</div>
+                <div className="grid grid-cols-1 items-end sm:grid-cols-3 gap-2">
+                  <MerchantField label="活动">
+                    <select
+                      value={addListingEventId}
+                      onChange={(e) => setAddListingEventId(e.target.value)}
+                      className="mh-focus min-w-0 h-9 px-2.5 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+                    >
+                      {availableEventsForEditingGood.map((ev) => (
+                        <option key={ev.id} value={ev.id}>
+                          {ev.name} ({ev.currency})
+                        </option>
+                      ))}
+                    </select>
+                  </MerchantField>
+                  <MerchantField label="售价">
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      value={addListingPrice}
+                      onChange={(e) => setAddListingPrice(e.target.value)}
+                      className="mh-focus min-w-0 h-9 px-2.5 rounded-[var(--mh-radius-inner)] border border-[var(--mh-border-strong)] text-xs"
+                    />
+                  </MerchantField>
                   <button
                     type="button"
                     disabled={submitting}
                     onClick={() => void handleAddListingToGood()}
                     className="mh-btn-secondary mh-focus px-3 min-h-[36px] text-xs font-medium cursor-pointer"
                   >
-                    + 添加场次上架
+                    + 添加上架
                   </button>
                 </div>
               </div>
@@ -3103,31 +3347,30 @@ export default function MerchantConsolePage() {
             {/* 商品图片管理 */}
             <div className="pt-4 border-t border-[var(--mh-border)] space-y-3">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-[var(--mh-ink)]">
-                  商品图片管理（{editingGood.images.length} / 8）
+                <span className="font-semibold text-[var(--mh-ink)]">
+                  商品图片（{editingGood.images.length} / 8）
                 </span>
               </div>
               {editingGood.images.length === 0 ? (
-                <div className="text-xs text-[var(--mh-muted)]">暂无上传图片</div>
+                <div className="text-xs text-[var(--mh-muted)]">暂无图片</div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                   {editingGood.images.map((img, idx) => (
                     <div
                       key={img.id}
-                      className="rounded-[10px] border border-[var(--mh-border)] p-2 space-y-1.5"
+                      className="rounded-[var(--mh-radius-inner)] border border-[var(--mh-border)] p-2 space-y-1.5"
                     >
                       <SafeImg
                         src={img.url}
-                        fallbackSeed={`${editingGood.id}-${img.id}`}
                         alt={`${editingGood.name} 图${idx + 1}`}
-                        className="w-full h-24 rounded-[8px] object-cover bg-[var(--mh-subtle)]"
+                        className="w-full h-24 rounded-[var(--mh-radius-control)] object-cover bg-[var(--mh-subtle)]"
                       />
-                      <div className="flex items-center justify-between gap-1 text-[11px]">
+                      <div className="flex items-center justify-between gap-1 text-xs">
                         <button
                           type="button"
                           disabled={idx === 0 || submitting}
                           onClick={() => void handleMoveGoodImage(idx, -1)}
-                          className="px-1.5 py-1 rounded bg-[var(--mh-subtle)] disabled:opacity-35 cursor-pointer"
+                          className="px-1.5 py-0.5 rounded-[var(--mh-radius-control)] bg-[var(--mh-subtle)] disabled:opacity-35 cursor-pointer"
                         >
                           ←
                         </button>
@@ -3135,7 +3378,7 @@ export default function MerchantConsolePage() {
                           type="button"
                           disabled={idx === editingGood.images.length - 1 || submitting}
                           onClick={() => void handleMoveGoodImage(idx, 1)}
-                          className="px-1.5 py-1 rounded bg-[var(--mh-subtle)] disabled:opacity-35 cursor-pointer"
+                          className="px-1.5 py-0.5 rounded-[var(--mh-radius-control)] bg-[var(--mh-subtle)] disabled:opacity-35 cursor-pointer"
                         >
                           →
                         </button>
@@ -3143,7 +3386,7 @@ export default function MerchantConsolePage() {
                           type="button"
                           disabled={submitting}
                           onClick={() => void handleDeleteGoodImage(img.id)}
-                          className="px-1.5 py-1 rounded text-[var(--mh-danger)] hover:bg-[var(--mh-danger-tint)] cursor-pointer"
+                          className="px-1.5 py-0.5 rounded-[var(--mh-radius-control)] text-[var(--mh-danger)] hover:bg-[var(--mh-danger-tint)] cursor-pointer"
                         >
                           删除
                         </button>
@@ -3154,21 +3397,23 @@ export default function MerchantConsolePage() {
               )}
 
               {editingGood.images.length < 8 && (
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    multiple
-                    onChange={(e) => setEditGoodFiles(Array.from(e.target.files || []))}
-                    className="flex-1 min-w-[180px] text-xs"
-                  />
+                <div className="flex flex-wrap items-end gap-2 text-xs">
+                  <MerchantField label="上传新图片" className="flex-[1_1_180px]">
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      onChange={(e) => setEditGoodFiles(Array.from(e.target.files || []))}
+                      className="min-w-0 text-xs"
+                    />
+                  </MerchantField>
                   <button
                     type="button"
                     disabled={submitting || editGoodFiles.length === 0}
                     onClick={() => void handleUploadGoodImages()}
-                    className="mh-btn-secondary mh-focus px-4 min-h-[38px] text-xs font-medium cursor-pointer disabled:opacity-40"
+                    className="mh-btn-secondary mh-focus px-4 min-h-[36px] text-xs font-medium cursor-pointer disabled:opacity-40"
                   >
-                    上传所选图片
+                    上传
                   </button>
                 </div>
               )}
